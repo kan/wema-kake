@@ -14,6 +14,29 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
 - 利用側の `wrangler.jsonc` は、パッケージの中を直接指す。D1 のマイグレーションは `migrations_dir` で `node_modules/@kanf/wema-kake/migrations` を、画面は `assets.directory` で `node_modules/@kanf/wema-kake/dist/web` を指す。どちらもコピーしないので、利用側の更新は `npm update` と `npm run deploy`（マイグレーションを当ててからデプロイ）で済む
 - `run_worker_first` は `true`。すべてのリクエストを Worker が受け、API に当たらないものを `ASSETS` から返す。API のパスの一覧はパッケージが持つので、パスを足しても、利用側の設定は変わらない
 - 画面のアセットも、Worker の認証（`requireAccess('user')`）を通してから返す。利用側が Access を設定するまで、画面も 500 を返す
+- パッケージはバンドラーを選ばない。雛形は wrangler で組むが、Vite（`@cloudflare/vite-plugin`）で組んでも、パッケージの側に変更は要らない（下の「Vite で組む利用側」）
+
+### Vite で組む利用側
+
+今の雛形は wrangler（`wrangler.jsonc`）で組む。`cf` CLI が GA になったら、雛形を Vite と cf の構成へ切り替える（issue #138）。それまでに分かっていることを書いておく。確かめたのは `@cloudflare/vite-plugin` 2.0.0-rc.9、`cf` 1.0.0-rc.7、`vite` 8.4 で、`vite dev` と `vite build` → `vite preview` の両方で、ページの表示と付箋の編集ができた。
+
+- **vite-plugin 2.0 は `wrangler.jsonc` を読まない。** 設定は `cloudflare.config.ts`（`cf/config`）に書く。`wrangler.jsonc` だけがあると、`vite dev` が起動時にエラーで止まる。`npx cf migrate --bundler vite` が `wrangler.jsonc` から書き出す。Vite への移行と cf の設定への移行は、分けられない
+- **画面は Vite の `publicDir` で `node_modules/@kanf/wema-kake/dist/web` を直接指す。** `assets.directory` は移されない（`cf migrate` は TODO を残す）。`vite dev` では `env.ASSETS.fetch()` が `publicDir` のファイルを返し、`vite build` は `.cloudflare/output/v1/workers/default/assets/` に写す。`notFoundHandling: 'single-page-application'` と `runWorkerFirst: true` は `cloudflare.config.ts` の `assets` に残る
+
+  ```ts
+  // vite.config.ts
+  import { cloudflare } from '@cloudflare/vite-plugin';
+  import { defineConfig } from 'vite';
+
+  export default defineConfig({
+    publicDir: './node_modules/@kanf/wema-kake/dist/web',
+    plugins: [cloudflare()],
+  });
+  ```
+
+- `PageDO`（`exports.durableObject({ storage: 'sqlite' })`）と、`dist/lib` の中の `cloudflare:workers` の import は、そのまま動く
+- **D1 の `migrations_dir` は書けない。** マイグレーションを当てるたびに、場所（`node_modules/@kanf/wema-kake/migrations`）を `--dir` で渡す。さらに `cf d1 migrations apply` は D1 の ID しか受けないので、ID を書かない今の雛形のままでは、ローカルの D1 に当てられない。ローカルの状態は `.cloudflare/state` に置かれ、wrangler の `.wrangler/state` とはファイルの名前の付け方も違うので、wrangler で当てても届かない。雛形を切り替えるときに、ローカルへ当てる手順を決める
+- **`.dev.vars` からは、`cloudflare.config.ts` に宣言した名前の値だけが入る。** `DEV_USER_EMAIL` を宣言しないと、ローカルでも画面と API が 500 を返す。`bindings.secret()` で宣言すれば `.dev.vars` の値が入るが、型の説明では「Worker が必要とする secret」の宣言なので、本番に置かない値には向かない（デプロイで何が起きるかは未確認）。`bindings.text()` は `.dev.vars` で上書きされない（kan/fushihara.net#69）。`defineConfig(({ mode }) => …)` で、`mode` が `development`（`vite dev`）のときだけ宣言する形が候補（未確認）
 
 ## 入口（`src/index.ts`）
 
