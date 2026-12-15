@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { configForPages, isAdmin, type WemaKakeEnv } from './config';
+import { configForPages, isAdmin, withPageNamespace, type WemaKakeEnv, type WemaKakeEnvInput } from './config';
 import {
   INDEX_DELAY_MS,
   MAX_TITLE_LENGTH,
@@ -459,8 +459,9 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
   /** 処理中の applyOps。次の呼び出しはこれが終わってから始める */
   private applyQueue: Promise<unknown> = Promise.resolve();
 
-  constructor(ctx: DurableObjectState, env: WemaKakeEnv) {
-    super(ctx, env);
+  constructor(ctx: DurableObjectState, env: WemaKakeEnvInput) {
+    // PAGE の binding が無ければ ctx.exports.PageDO で補う（入口の fetch と同じ。withPageNamespace）
+    super(ctx, withPageNamespace(env, ctx.exports));
     // 接続維持の ping には DO を起こさずに応答する
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     this.version = this.readVersion();

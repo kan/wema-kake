@@ -9,7 +9,7 @@
 //
 //   export { PageDO };
 //   export default createWemaKake(config);
-import type { WemaKakeConfig, WemaKakeEnv } from './worker/config';
+import { withPageNamespace, type WemaKakeConfig, type WemaKakeEnvInput } from './worker/config';
 import { createApp } from './worker/index';
 
 export type { Lang } from './shared/i18n';
@@ -22,9 +22,10 @@ export type { WemaKakeConfig, WemaKakeEnv } from './worker/config';
 export { PageDO } from './worker/page-do';
 
 /**
- * Worker の入口（`export default` にするもの）を作る。設定の不正は、ここで例外にする
+ * Worker の入口（`export default` にするもの）を作る。設定の不正は、ここで例外にする。
+ * `PAGE` の binding が無ければ、`ctx.exports.PageDO` を使う（`withPageNamespace`）
  */
-export function createWemaKake(config: WemaKakeConfig = {}): ExportedHandler<WemaKakeEnv> {
+export function createWemaKake(config: WemaKakeConfig = {}): ExportedHandler<WemaKakeEnvInput> {
   const app = createApp(config);
-  return { fetch: (request, env, ctx) => app.fetch(request, env, ctx) };
+  return { fetch: (request, env, ctx) => app.fetch(request, withPageNamespace(env, ctx.exports), ctx) };
 }
