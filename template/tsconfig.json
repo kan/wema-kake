@@ -4,13 +4,13 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["es2022"],
-    // wrangler types が作る（git には入れない）。npm run typecheck が、検査の前に作り直す
-    "types": ["./worker-configuration.d.ts"],
+    // cf workers types が作る（.cloudflare/ は git に入れない）。npm run typecheck が、検査の前に作り直す
+    "types": ["./.cloudflare/types/index.d.ts"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "worker-configuration.d.ts"]
+  "include": ["src", ".cloudflare/types", "cloudflare.config.ts", "vite.config.ts"]
 }

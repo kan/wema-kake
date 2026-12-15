@@ -4,7 +4,7 @@
 //   npx @kanf/wema-kake init [directory] [--yes] [--no-install]
 //
 // Wiki 1 つ分のディレクトリを作る。中身は、パッケージに同梱した template/ で、聞いた値を
-// src/config.ts と wrangler.jsonc と package.json に埋めてから書き出す。
+// src/config.ts と cloudflare.config.ts と package.json に埋めてから書き出す。
 //
 // 雛形は GitHub から取らず、同梱のものを使う。init が作るのは、その版の wema-kake に合った雛形になる。
 // 依存は足さない（対話は node:readline/promises で足りる）
@@ -99,10 +99,8 @@ async function fill(target, { slug, siteName, defaultLang }) {
     ["  defaultLang: 'en',", `  defaultLang: ${quote(defaultLang)},`],
   ]);
 
-  await replaceEach(join(target, 'wrangler.jsonc'), [
-    ['"name": "my-wiki",', `"name": "${slug}",`],
-    ['"database_name": "my-wiki",', `"database_name": "${slug}",`],
-    ['"bucket_name": "my-wiki-images"', `"bucket_name": "${slug}-images"`],
+  await replaceEach(join(target, 'cloudflare.config.ts'), [
+    ["      name: 'my-wiki',", `      name: '${slug}',`],
     ['https://my-wiki.<account>', `https://${slug}.<account>`],
   ]);
 
@@ -138,13 +136,13 @@ async function npmInstall(target) {
 function printNextSteps(directory, installed) {
   // 空白などを含む名前は、そのまま貼り付けて通るように引用符で囲む
   const cd = /^[\w./-]+$/.test(directory) ? directory : `'${directory.replaceAll("'", "'\\''")}'`;
-  const steps = [`cd ${cd}`, ...(installed ? [] : ['npm install']), 'npm run dev   # http://localhost:8787'];
+  const steps = [`cd ${cd}`, ...(installed ? [] : ['npm install']), 'npm run dev   # http://localhost:5173'];
   process.stdout.write(`\nNext:\n\n${steps.map((step) => `  ${step}`).join('\n')}
 
 To deploy:
 
-  npx wrangler login
-  npm run deploy:first
+  npx cf auth login
+  npm run deploy
 
 Then set up Cloudflare Access ("Access の設定" in the README). Until then the wiki answers 500.\n`);
 }
@@ -182,7 +180,8 @@ async function restoreGitignore(target) {
 
 /** 生成物と手元の物は持っていかない（repo から直に走らせたときのため） */
 function packableOnly(source) {
-  return !/[\\/](node_modules|\.wrangler|package-lock\.json|\.dev\.vars|worker-configuration\.d\.ts)$/.test(source);
+  // .dev.vars* と .env* は、template/.gitignore と同じく .example だけを写す
+  return !/[\\/](node_modules|\.cloudflare|package-lock\.json|(\.dev\.vars|\.env)(?!\.example$)[^\\/]*)$/.test(source);
 }
 
 /** 1 か所だけ置き換える。見つからないか、2 か所以上あれば落とす（雛形を直した日に黙って素通りしない） */

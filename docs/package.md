@@ -9,39 +9,70 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
 | 持つ側 | 持つもの |
 | --- | --- |
 | wema-kake（パッケージ） | Worker の処理（API、WebSocket、MCP、Access の検証、画面のアセットの配信）、`PageDO`、D1 のマイグレーション（`migrations/`）、ビルド済みの画面（`dist/web`）、雛形（`template/`）と、雛形を書き出すコマンド（`bin/wema-kake.mjs`） |
-| 利用側 | 入口の `src/index.ts`、設定の `src/config.ts`、`wrangler.jsonc`（Worker の名前、バインディング、デプロイ先ごとの値）、`package.json` |
+| 利用側 | 入口の `src/index.ts`、設定の `src/config.ts`、`cloudflare.config.ts`（Worker の名前、バインディング、デプロイ先ごとの値）、`vite.config.ts`、`package.json` |
 
-- 利用側の `wrangler.jsonc` は、パッケージの中を直接指す。D1 のマイグレーションは `migrations_dir` で `node_modules/@kanf/wema-kake/migrations` を、画面は `assets.directory` で `node_modules/@kanf/wema-kake/dist/web` を指す。どちらもコピーしないので、利用側の更新は `npm update` と `npm run deploy`（マイグレーションを当ててからデプロイ）で済む
+- 雛形は Vite と cf（`cloudflare.config.ts`）で組む（issue #148。下の「雛形の構成（Vite と cf）」）。前の雛形（`wrangler.jsonc`）から作った利用側も、そのまま動く（下の「wrangler の構成から移す」）
+- 画面は、利用側の `vite.config.ts` の `publicDir` が `node_modules/@kanf/wema-kake/dist/web` を直接指す（wrangler の構成では `assets.directory`）。D1 のマイグレーションは Worker が当てる。どちらもコピーしないので、利用側の更新は `npm update` と `npm run deploy` で済む
 - **D1 のマイグレーションは、Worker も自分で当てる**（issue #148。`src/worker/migrate.ts`）。CLI で当てる手順の無い経路（cf の構成の Deploy to Cloudflare のボタン）でも、スキーマがそろう
   - isolate ごとの最初の要求で、ほかの処理より先に、まだ当たっていない分を当てる。DO の alarm も、D1 を使う前に同じことをする
   - 記録は wrangler と同じ `d1_migrations` に残すので、wrangler で当てた分は当て直さない
   - 当てるのに失敗しても例外にせず（ログに残す）、30 秒後の要求で当て直す。D1 を使わない処理（画面のアセット、DO の期限の処理）は止めない
 - `run_worker_first` は `true`。すべてのリクエストを Worker が受け、API に当たらないものを `ASSETS` から返す。API のパスの一覧はパッケージが持つので、パスを足しても、利用側の設定は変わらない
 - 画面のアセットも、Worker の認証（`requireAccess('user')`）を通してから返す。利用側が Access を設定するまで、画面も 500 を返す
-- パッケージはバンドラーを選ばない。雛形は wrangler で組むが、Vite（`@cloudflare/vite-plugin`）で組んでも、パッケージの側に変更は要らない（下の「Vite で組む利用側」）
+- パッケージはバンドラーを選ばない。wrangler で組んでも、Vite（`@cloudflare/vite-plugin`）で組んでも、パッケージの側に変更は要らない
 
-### Vite で組む利用側
+### 雛形の構成（Vite と cf）
 
-今の雛形は wrangler（`wrangler.jsonc`）で組む。`cf` CLI が GA になったら、雛形を Vite と cf の構成へ切り替える（issue #138）。それまでに分かっていることを書いておく。確かめたのは `@cloudflare/vite-plugin` 2.0.0-rc.9、`cf` 1.0.0-rc.7、`vite` 8.4 で、`vite dev` と `vite build` → `vite preview` の両方で、ページの表示と付箋の編集ができた。
+雛形は `cloudflare.config.ts`（`cf/config`）と `vite.config.ts` で組む（issue #148）。確かめたのは `cf` 1.1.0、`@cloudflare/vite-plugin` 2.0.3、`vite` 8.4 で、作者の本番も同じ構成で動いている。
 
-- **vite-plugin 2.0 は `wrangler.jsonc` を読まない。** 設定は `cloudflare.config.ts`（`cf/config`）に書く。`wrangler.jsonc` だけがあると、`vite dev` が起動時にエラーで止まる。`npx cf migrate --bundler vite` が `wrangler.jsonc` から書き出す。Vite への移行と cf の設定への移行は、分けられない
-- **画面は Vite の `publicDir` で `node_modules/@kanf/wema-kake/dist/web` を直接指す。** `assets.directory` は移されない（`cf migrate` は TODO を残す）。`vite dev` では `env.ASSETS.fetch()` が `publicDir` のファイルを返し、`vite build` は `.cloudflare/output/v1/workers/default/assets/` に写す。`notFoundHandling: 'single-page-application'` と `runWorkerFirst: true` は `cloudflare.config.ts` の `assets` に残る
+- **vite-plugin 2.0 は `wrangler.jsonc` を読まない。** `wrangler.jsonc` だけがあると、`vite dev` が起動時にエラーで止まる。Vite への移行と cf の設定への移行は、分けられない
+- **画面は Vite の `publicDir` で `node_modules/@kanf/wema-kake/dist/web` を直接指す。**
+  - `vite dev` では、`env.ASSETS.fetch()` が `publicDir` のファイルを返す
+  - `vite build` は、`.cloudflare/output/v1/workers/default/assets/` に写す
+  - `notFoundHandling: 'single-page-application'` と `runWorkerFirst: true` は、`cloudflare.config.ts` の `assets` に書く
+- **DO は `exports: { PageDO: exports.durableObject({ storage: 'sqlite' }) }` で宣言し、`PAGE` の binding は書かない。**
+  - cf の DO の binding（`bindings.durableObject({ worker, exportName })`）は、Worker の名前を省けない
+  - Deploy to Cloudflare のボタンは、利用者がセットアップの画面に入れた名前を使ってデプロイする。名前を書いた binding は、別の Worker を指してしまう
+  - パッケージは、`PAGE` が無ければ `ctx.exports.PageDO` を使う（`withPageNamespace`。0.2.1 から）
+- **D1 と R2 は、名前と ID のどちらも書かない**（`bindings.d1()`、`bindings.r2()`）。
+  - 名前を書くと、同じ名前のものがアカウントにあれば、cf はそれに結び付ける。ボタンは Worker の名前だけを変えるので、同じアカウントにボタンで作った 2 つ目の Wiki が、1 つ目のデータと画像を共有してしまう
+  - 省くと、cf は最初のデプロイで `<Worker の名前>-db` と `<Worker の名前>-images` を作り、次からは Worker の設定にあるバインディングを使う
+- **D1 の `migrations_dir` は書けない。** `cf d1 migrations apply` も D1 の ID しか受けないので、ID を書かない雛形では CLI で当てられない。Worker が自分で当てる（上の「D1 のマイグレーションは、Worker も自分で当てる」）
+- **`DEV_USER_EMAIL` は、`defineConfig(({ mode }) => …)` の `mode` が `development`（`vite dev`）のときだけ `bindings.secret()` で宣言する。**
+  - `.dev.vars` からは、宣言した名前の値だけが入る
+  - `bindings.text()` は `.dev.vars` で上書きされない。そのため、Access の 2 つは `development` のときだけ `bindings.text('')` にする
+  - production（`vite build`、`cf deploy`、ボタン）の Worker には `DEV_USER_EMAIL` が載らない。`cf deploy --dry-run` のバインディングの一覧で確かめられる
+- **Vite の root は利用側のリポジトリのルートなので、`vite.config.ts` の `server.fs.deny` に `.dev.vars` を足す。** 足さないと、開発サーバが `GET /.dev.vars` に中身を返す。指定すると既定を置き換えるので、既定の分（`.env` 系、証明書、`.git`）も並べる
+- 型は `cf workers types` が `.cloudflare/types/index.d.ts` に書く（ログインは要らない）。`cf deploy --dry-run` もログインなしで通るので、CI の雛形の検査はこの 2 つで行う
+- ローカルの状態は `.cloudflare/state` に置かれる
+- **Deploy to Cloudflare のボタンは、次の 3 つがそろうと cf の構成として扱う。**
+  - リポジトリのルートに `cloudflare.config.ts` がある
+  - `package.json` の依存に `cf` がある
+  - wrangler の設定ファイルが無い
+- そのときボタンは、`npx cf build` と `npx cf deploy --prebuilt` を実行する。`package.json` の `build` と `deploy` は使わない
+- セットアップの画面ではバインディングを聞かず、D1 と R2 を最初のビルドで作る（名前は上のとおり）。`bindings.text()` の値も聞かずにそのまま上げる。Access の値は、利用者が後で `cloudflare.config.ts` に書いて push する
 
-  ```ts
-  // vite.config.ts
-  import { cloudflare } from '@cloudflare/vite-plugin';
-  import { defineConfig } from 'vite';
+### wrangler の構成から移す
 
-  export default defineConfig({
-    publicDir: './node_modules/@kanf/wema-kake/dist/web',
-    plugins: [cloudflare()],
-  });
-  ```
+前の雛形（`wrangler.jsonc`）から作った利用側は、移さなくても、そのまま更新できる（`npm run deploy` がマイグレーションを当ててからデプロイする）。移すときは、次の順に行う。作者の本番は、この手順で移した。
 
-- `PageDO`（`exports.durableObject({ storage: 'sqlite' })`）と、`dist/lib` の中の `cloudflare:workers` の import は、そのまま動く
-- **D1 の `migrations_dir` は書けない。** さらに `cf d1 migrations apply` は D1 の ID しか受けないので、ID を書かない雛形では、CLI でローカルの D1 にも本番の D1 にも当てられない。そのため、Worker が自分で当てる（上の「D1 のマイグレーションは、Worker も自分で当てる」）
-- ローカルの状態は `.cloudflare/state` に置かれる。wrangler の `.wrangler/state` とはファイルの名前の付け方も違うので、wrangler で作ったローカルのデータは引き継がれない
-- **`.dev.vars` からは、`cloudflare.config.ts` に宣言した名前の値だけが入る。** `DEV_USER_EMAIL` を宣言しないと、ローカルでも画面と API が 500 を返す。`bindings.secret()` で宣言すれば `.dev.vars` の値が入るが、型の説明では「Worker が必要とする secret」の宣言なので、本番に置かない値には向かない（デプロイで何が起きるかは未確認）。`bindings.text()` は `.dev.vars` で上書きされない（kan/fushihara.net#69）。`defineConfig(({ mode }) => …)` で、`mode` が `development`（`vite dev`）のときだけ宣言する形が候補（未確認）
+1. 先に、今の構成のまま `@kanf/wema-kake` を 0.2.1 以降に上げてデプロイする（構成の移行と、版の更新を分ける）
+2. `npm install -D cf @cloudflare/vite-plugin vite` を入れ、`npx cf migrate --force` で `cloudflare.config.ts` を書き出す
+3. 書き出された `cloudflare.config.ts` を直す
+   - 先頭の `throw new Error(...)` と TODO のコメントを消す
+   - `PAGE` の binding（`bindings.durableObject(...)`）を消す。`exports` の `PageDO`（`storage: 'sqlite'`）は残す
+   - `migrations_dir` に当たる設定は書かない
+   - 雛形の `cloudflare.config.ts` と同じ形で、`mode` が `development` のときだけ Access の値を空にし、`DEV_USER_EMAIL` を `bindings.secret()` で宣言する。Worker の名前、D1 の名前と ID、R2 の名前、Access の値は、`wrangler.jsonc` の値のまま残す（D1 と R2 の名前は、雛形と違って省かない。今のデータを指すため。**Worker の名前を変えない。** DO のデータは、Worker の名前とクラス名に結び付いている）
+4. `cf migrate` が書いた `vite.config.mts` を、雛形の `vite.config.ts` に置き換える（`publicDir` と `server.fs.deny`）
+5. 次の 4 つを雛形に合わせ、`wrangler.jsonc` と wrangler の依存を消す
+   - `package.json` の `scripts`（`dev`、`build`、`deploy`、`typecheck`）
+   - `tsconfig.json`（`types` と `include`）
+   - `.gitignore`（`.cloudflare/` と `.dev.vars*`）
+   - `.dev.vars.example`
+6. `npm run typecheck`、`npm run dev` で手元の動きを確かめ、`npx cf deploy --dry-run` でバインディングの一覧を見る（`DEV_USER_EMAIL` が無く、D1 と R2 が今のものを指していること）
+7. `npm run deploy`（`cf deploy`）でデプロイし、既存のページ、画像、検索が読めることを確かめる。戻すときは、移す前のコミットで `npm ci && npm run deploy` する
+
+- 手元の開発用のデータ（`.wrangler/state`）は引き継がれない
 
 ## 入口（`src/index.ts`）
 
@@ -84,7 +115,7 @@ export default createWemaKake(config);
 
 ### バインディングと変数（`WemaKakeEnv`）
 
-**名前は固定**で、利用側の `wrangler.jsonc` にこの名前で書く。
+**名前は固定**で、利用側の `cloudflare.config.ts`（前の雛形では `wrangler.jsonc`）にこの名前で書く。
 
 | 名前 | 種類 | 内容 |
 | --- | --- | --- |
@@ -104,7 +135,7 @@ export default createWemaKake(config);
 公開の後は、他人の本番のデータに当たる。次のどれかを壊す変更を、**破壊的変更**と呼ぶ。
 
 1. 保存してあるデータ（DO の SQLite、D1、R2）を、新しい版が読めなくなる。古い版に戻すと、新しい版が書いたデータを読めなくなる
-2. 利用側の `wrangler.jsonc`、`src/index.ts`、`src/config.ts` に、変更が要る（バインディングの名前、クラス名、DO の `migrations` の tag、`migrations_dir` と `assets.directory` の場所を含む）
+2. 利用側の設定（`cloudflare.config.ts` と `vite.config.ts`。前の雛形では `wrangler.jsonc`）と、`src/index.ts`、`src/config.ts` に変更が要る。バインディングの名前、クラス名、DO の storage（前の雛形では `migrations` の tag）、画面の場所（`publicDir`、前の雛形では `assets.directory`）を変えることも含む
 3. 入口（`src/index.ts`）から export しているものの名前、引数、型、設定の項目と既定の値
 4. URL（`/p/<slug>`、`/img/...`、`/mcp`、HTTP API のパス）
 5. MCP のツールの名前と引数。LLM の側の設定（コネクタ、定期タスクの指示）に残るので、公開 API として扱う。足すのはよいが、名前を変える、引数を必須にする、引数を落とすのは破壊的変更
@@ -134,7 +165,7 @@ export default createWemaKake(config);
 
 ### バインディングと設定の型
 
-- バインディングの名前、`PageDO` のクラス名、DO の `migrations` の tag（`v1`）は、利用側の `wrangler.jsonc` に書かれる。変えると、利用側の手作業が要る。とくにクラス名と tag は、変えると保存してあるページに届かなくなる
+- バインディングの名前と `PageDO` のクラス名は、利用側の `cloudflare.config.ts`（`exports` の `PageDO`）に書かれる。前の雛形では、DO の `migrations` の tag（`v1`）も `wrangler.jsonc` に書かれる。変えると、利用側の手作業が要る。とくにクラス名と tag は、変えると保存してあるページに届かなくなる
 - 設定の項目は、足すのはよい（省いたときの値で今の動きを保つこと）。落とす、既定の値を変える、必須にするのは破壊的変更
 
 ## 認証の差し替え
