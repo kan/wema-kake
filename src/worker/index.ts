@@ -1,7 +1,7 @@
 import { Hono, type HonoRequest } from 'hono';
 import { type AuthEnv, requireAccess } from './access';
 import { assetServer } from './assets';
-import { canWrite, isAdmin, resolveConfig, type WemaKakeConfig } from './config';
+import { canWrite, isAdmin, resolveConfig, setConfigForPages, type WemaKakeConfig } from './config';
 import { images } from './images';
 import { handleMcp } from './mcp/server';
 import { ACTOR_HEADER, APPROVAL_CHECK_HEADER, AUTH_EXPIRES_HEADER } from './page-do';
@@ -21,6 +21,8 @@ const DATA_PATHS = ['/api/*', '/ws/*', '/img/*'];
  */
 export function createApp(options: WemaKakeConfig = {}) {
   const config = resolveConfig(options);
+  // ページの DO にも、この設定を使わせる（新しい付箋のメールのサイトの名前、管理者、承認）
+  setConfigForPages(config);
   const serveAsset = assetServer(config);
   const app = new Hono<AuthEnv>();
 

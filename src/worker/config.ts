@@ -73,6 +73,24 @@ function resolveAdmins(admins: unknown): ReadonlySet<string> | null {
   return new Set(admins.map((email: string) => email.toLowerCase()));
 }
 
+/**
+ * ページの DO が使う設定。`createApp` が置く。DO は設定を受け取らない（利用側の入口から別に export される）
+ * が、入口のモジュールは DO を動かす isolate でも評価され、そこで `createWemaKake` が呼ばれるので、置いた
+ * 値が DO からも見える。置かれる前は既定の設定。1 つの Worker で別の設定の `createApp` を 2 回呼ぶと、
+ * 後の設定になる。**DO が使う設定を、書き込みの経路ごとに引数で渡す形にしないこと**（経路を足したときに
+ * 渡し忘れる）
+ */
+let pagesConfig: ResolvedConfig | undefined;
+
+export function setConfigForPages(config: ResolvedConfig): void {
+  pagesConfig = config;
+}
+
+export function configForPages(): ResolvedConfig {
+  pagesConfig ??= resolveConfig();
+  return pagesConfig;
+}
+
 /** `email` の人が管理者か。email が分からなければ、管理者ではない */
 export function isAdmin(config: Pick<ResolvedConfig, 'admins'>, email: string | undefined): boolean {
   if (config.admins === null) return true;
@@ -152,4 +170,11 @@ export interface WemaKakeEnv {
   SITE_ORIGIN?: string;
   /** ローカル開発で Access の代わりに使う email。ローカルのホスト名へのリクエストでだけ有効 */
   DEV_USER_EMAIL?: string;
+  /**
+   * メールの送信（Cloudflare Email Service の `send_email` バインディング。issue #131）。
+   * `EMAIL_FROM` と両方あるときだけ送る（src/worker/mail.ts）
+   */
+  EMAIL?: SendEmail;
+  /** 送信元のアドレス。Email Service に登録したドメインのもの */
+  EMAIL_FROM?: string;
 }
