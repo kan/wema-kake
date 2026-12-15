@@ -12,6 +12,10 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
 | 利用側 | 入口の `src/index.ts`、設定の `src/config.ts`、`wrangler.jsonc`（Worker の名前、バインディング、デプロイ先ごとの値）、`package.json` |
 
 - 利用側の `wrangler.jsonc` は、パッケージの中を直接指す。D1 のマイグレーションは `migrations_dir` で `node_modules/@kanf/wema-kake/migrations` を、画面は `assets.directory` で `node_modules/@kanf/wema-kake/dist/web` を指す。どちらもコピーしないので、利用側の更新は `npm update` と `npm run deploy`（マイグレーションを当ててからデプロイ）で済む
+- **D1 のマイグレーションは、Worker も自分で当てる**（issue #148。`src/worker/migrate.ts`）。CLI で当てる手順の無い経路（cf の構成の Deploy to Cloudflare のボタン）でも、スキーマがそろう
+  - isolate ごとの最初の要求で、ほかの処理より先に、まだ当たっていない分を当てる。DO の alarm も、D1 を使う前に同じことをする
+  - 記録は wrangler と同じ `d1_migrations` に残すので、wrangler で当てた分は当て直さない
+  - 当てるのに失敗しても例外にせず（ログに残す）、30 秒後の要求で当て直す。D1 を使わない処理（画面のアセット、DO の期限の処理）は止めない
 - `run_worker_first` は `true`。すべてのリクエストを Worker が受け、API に当たらないものを `ASSETS` から返す。API のパスの一覧はパッケージが持つので、パスを足しても、利用側の設定は変わらない
 - 画面のアセットも、Worker の認証（`requireAccess('user')`）を通してから返す。利用側が Access を設定するまで、画面も 500 を返す
 - パッケージはバンドラーを選ばない。雛形は wrangler で組むが、Vite（`@cloudflare/vite-plugin`）で組んでも、パッケージの側に変更は要らない（下の「Vite で組む利用側」）
@@ -35,7 +39,8 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
   ```
 
 - `PageDO`（`exports.durableObject({ storage: 'sqlite' })`）と、`dist/lib` の中の `cloudflare:workers` の import は、そのまま動く
-- **D1 の `migrations_dir` は書けない。** マイグレーションを当てるたびに、場所（`node_modules/@kanf/wema-kake/migrations`）を `--dir` で渡す。さらに `cf d1 migrations apply` は D1 の ID しか受けないので、ID を書かない今の雛形のままでは、ローカルの D1 に当てられない。ローカルの状態は `.cloudflare/state` に置かれ、wrangler の `.wrangler/state` とはファイルの名前の付け方も違うので、wrangler で当てても届かない。雛形を切り替えるときに、ローカルへ当てる手順を決める
+- **D1 の `migrations_dir` は書けない。** さらに `cf d1 migrations apply` は D1 の ID しか受けないので、ID を書かない雛形では、CLI でローカルの D1 にも本番の D1 にも当てられない。そのため、Worker が自分で当てる（上の「D1 のマイグレーションは、Worker も自分で当てる」）
+- ローカルの状態は `.cloudflare/state` に置かれる。wrangler の `.wrangler/state` とはファイルの名前の付け方も違うので、wrangler で作ったローカルのデータは引き継がれない
 - **`.dev.vars` からは、`cloudflare.config.ts` に宣言した名前の値だけが入る。** `DEV_USER_EMAIL` を宣言しないと、ローカルでも画面と API が 500 を返す。`bindings.secret()` で宣言すれば `.dev.vars` の値が入るが、型の説明では「Worker が必要とする secret」の宣言なので、本番に置かない値には向かない（デプロイで何が起きるかは未確認）。`bindings.text()` は `.dev.vars` で上書きされない（kan/fushihara.net#69）。`defineConfig(({ mode }) => …)` で、`mode` が `development`（`vite dev`）のときだけ宣言する形が候補（未確認）
 
 ## 入口（`src/index.ts`）
@@ -107,6 +112,7 @@ export default createWemaKake(config);
 ### D1 のマイグレーション
 
 - **追加のみで書く。** リリースに入ったマイグレーションは書き換えない
+- **足したら `npm run migrations:embed` を実行し、生成された `src/worker/d1-migrations.ts` もコミットする。** Worker が自分で当てるのは、このファイルに書き出した分。文への分け方は wrangler と同じ（`readD1Migrations`）。書き出し忘れは `test/migrate.test.ts` で落ちる（`build:lib` も書き出し直す）
 - 利用側のデプロイは「マイグレーションが先、Worker が後」なので、古いコードが新しいスキーマの上で動く時間がある。**列や表を落とすとき、名前を変えるときは、2 回のリリースに分ける**（1 回目で使うのをやめ、2 回目で落とす）
 - 新しい列は、古いコードが書き込んでも通るように、`NULL` を許すか既定の値を付ける
 

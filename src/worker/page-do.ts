@@ -72,6 +72,7 @@ import {
   writePage,
 } from './indexer';
 import { canSendMail, mailText, sendMail, siteUrl, writerList } from './mail';
+import { ensureMigrated } from './migrate';
 import { noteNoticeOf, profilesOfActors } from './profiles';
 import { applyRevert } from './revert';
 import { isApproved, isRefused } from './users';
@@ -1167,6 +1168,9 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
   /** 失敗して例外で終わると、ランタイムが間隔を空けて再実行する */
   async alarm(): Promise<void> {
     if (this.version === 0) return;
+    // 更新をデプロイした直後は、Worker が要求を受けてマイグレーションを当てるより先に、前から
+    // 設定してあった alarm が起きることがある。D1 を使う前に当てておく（失敗しても例外にしない）
+    await ensureMigrated(this.env.DB);
     const now = Date.now();
     this.pruneOps(now);
     await this.expireNotes(now);
