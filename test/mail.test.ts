@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { OwnProfile } from '../src/shared/api';
 import { createApp } from '../src/worker/index';
 import type { PageDO } from '../src/worker/page-do';
-import { NOTE_NOTICE_DELAY_MS } from '../src/worker/page-do';
+import { ACTOR_HEADER, NOTE_NOTICE_DELAY_MS } from '../src/worker/page-do';
 import { createNote } from './helpers';
 
 const ADMIN = 'admin@example.com';
@@ -15,6 +15,7 @@ const unique = (prefix: string) => `${prefix}-${++count}`;
 const person = () => `${unique('p')}@example.com`;
 
 interface Sent {
+  from: string | { email: string; name: string };
   to: string | string[];
   subject: string;
   text?: string;
@@ -32,12 +33,13 @@ function fakeMail(): { binding: SendEmail; sent: Sent[] } {
   return { binding, sent };
 }
 
-function setup(options: { approval?: boolean; mail?: boolean } = {}) {
+function setup(options: { approval?: boolean; mail?: boolean; admin?: string; origin?: string } = {}) {
   const { binding, sent } = fakeMail();
-  const app = createApp({ admins: [ADMIN], approval: options.approval ?? false, siteName: 'テスト' });
+  const app = createApp({ admins: [options.admin ?? ADMIN], approval: options.approval ?? false, siteName: 'テスト' });
   const mailEnv = options.mail === false ? {} : { EMAIL: binding, EMAIL_FROM: FROM };
   const dev = (email: string) => ({
-    ...env, ...mailEnv, SITE_ORIGIN: 'https://wk.example.com', ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '', DEV_USER_EMAIL: email,
+    ...env, ...mailEnv, SITE_ORIGIN: options.origin ?? 'https://wk.example.com', ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '',
+    DEV_USER_EMAIL: email,
   });
   const call = (email: string, path: string, init: RequestInit = {}) => app.request(`http://localhost${path}`, init, dev(email));
   const json = (email: string, method: string, path: string, body?: unknown) =>
@@ -78,6 +80,32 @@ describe('承認のメール', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('受け取る人の言語で書く。分からなければサイトの既定の言語', async () => {
+    const admin = person();
+    const { sent, call, json } = setup({ approval: true, admin });
+    // 管理者は、プロフィールで選んだ言語（受け取らないと決めたときも、言語は残る）
+    await json(admin, 'PUT', '/api/profile/notify', { notes: false, lang: 'ja' });
+    // 新しい人は、初めて来たときの画面の言語
+    const email = person();
+    await call(email, '/api/session', { headers: { 'Accept-Language': 'ja,en;q=0.5' } });
+    expect(sent[0]).toMatchObject({ to: admin, subject: '[テスト] 承認待ちの利用者がいます' });
+    await json(admin, 'PUT', `/api/users/${encodeURIComponent(email)}/status`, { status: 'approved' });
+    expect(sent[1]).toMatchObject({ to: email, subject: '[テスト] 使えるようになりました' });
+
+    // 言語の手がかりが無い人には、既定の言語（en）
+    const other = person();
+    await call(other, '/api/session');
+    await json(admin, 'PUT', `/api/users/${encodeURIComponent(other)}/status`, { status: 'approved' });
+    expect(sent[3]).toMatchObject({ to: other, subject: '[テスト] You can now use the site' });
+  });
+
+  it('SITE_ORIGIN が空なら、リンクはリクエストのオリジンで作る', async () => {
+    const { sent, call } = setup({ approval: true, origin: '' });
+    const email = person();
+    await call(email, '/api/session');
+    expect(sent[0].text).toContain('http://localhost/users');
+  });
+
   it('送信の設定が無ければ送らず、承認はそのまま進む', async () => {
     const { sent, call, json } = setup({ approval: true, mail: false });
     const email = person();
@@ -115,12 +143,12 @@ describe('プロフィールのメールの設定', () => {
 
 describe('新しい付箋のメール', () => {
   /** ページの DO の送信を、偽物に替える（同じ DO の、後の書き込みにも効く） */
-  async function mailFrom(slug: string): Promise<Sent[]> {
+  async function mailFrom(slug: string, origin = 'https://wk.example.com'): Promise<Sent[]> {
     const { binding, sent } = fakeMail();
     await runInDurableObject(env.PAGE.getByName(slug), (instance: PageDO) => {
       const own = (instance as unknown as { env: Env }).env;
       Object.defineProperty(instance, 'env', {
-        value: { ...own, EMAIL: binding, EMAIL_FROM: FROM, SITE_ORIGIN: 'https://wk.example.com' },
+        value: { ...own, EMAIL: binding, EMAIL_FROM: FROM, SITE_ORIGIN: origin },
       });
     });
     return sent;
@@ -162,13 +190,35 @@ describe('新しい付箋のメール', () => {
 
     await elapse(slug);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: owner, subject: `「${slug}」に新しい付箋が 3 件あります` });
+    // サイトの名前は、DO の外の createApp（setup）が置いたもの
+    expect(sent[0]).toMatchObject({
+      from: { email: FROM, name: 'テスト' },
+      to: owner,
+      subject: `[テスト] 「${slug}」に新しい付箋が 3 件あります`,
+    });
     expect(sent[0].text).toContain(`エー さん、${b.split('@')[0]} さんが付箋を 3 件`);
     expect(sent[0].text).toContain(`https://wk.example.com/p/${slug}`);
 
     // 送った後は、新しく足されるまで送らない
     await elapse(slug);
     expect(sent).toHaveLength(1);
+  });
+
+  it('SITE_ORIGIN が空なら、リンクはブラウザの接続から分かったオリジンで作る', async () => {
+    const { json } = setup();
+    const owner = person();
+    const slug = unique('page');
+    await write(slug, `user:${owner}`, ['n0']);
+    await json(owner, 'PUT', '/api/profile/notify', { notes: true, lang: 'en' });
+    const sent = await mailFrom(slug, '');
+    const res = await env.PAGE.getByName(slug).fetch(`https://wiki.example.com/ws/${slug}`, {
+      headers: { Upgrade: 'websocket', [ACTOR_HEADER]: `user:${owner}` },
+    });
+    res.webSocket?.accept();
+    await write(slug, `user:${person()}`, ['n1']);
+    res.webSocket?.close();
+    await elapse(slug);
+    expect(sent[0].text).toContain(`https://wiki.example.com/p/${slug}`);
   });
 
   it('取り消した付箋は数えない', async () => {
@@ -185,7 +235,7 @@ describe('新しい付箋のメール', () => {
     await env.PAGE.getByName(slug).revert({ seq: first.seq, actor: other, clientId: 'c', opId: unique('rv') });
     await elapse(slug);
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toBe(`2 new notes on "${slug}"`);
+    expect(sent[0].subject).toBe(`[テスト] 2 new notes on "${slug}"`);
   });
 
   it('消した付箋は数えない。削除を戻した付箋は 1 枚として数える', async () => {
@@ -207,20 +257,34 @@ describe('新しい付箋のメール', () => {
     await remove('n2');
     await write(slug, other, ['n2']);
     await elapse(slug);
-    expect(sent.map((m) => m.subject)).toEqual([`2 new notes on "${slug}"`]);
+    expect(sent.map((m) => m.subject)).toEqual([`[テスト] 2 new notes on "${slug}"`]);
   });
 
-  it('承認待ちか拒否された人には送らない', async () => {
-    const { json } = setup();
-    const owner = person();
+  /** `owner` の表の行を `status` にして、ほかの人が付箋を足したときに送ったメール */
+  async function noticeWithRow(options: Parameters<typeof setup>[0], owner: string, status: string): Promise<Sent[]> {
+    const { json } = setup(options);
     const slug = unique('page');
     await write(slug, `user:${owner}`, ['n0']);
+    await env.DB.prepare(`INSERT INTO users (email, status, created_at) VALUES (?, 'approved', 0)`).bind(owner).run();
     await json(owner, 'PUT', '/api/profile/notify', { notes: true, lang: 'en' });
-    await env.DB.prepare(`INSERT INTO users (email, status, created_at) VALUES (?, 'rejected', 0)`).bind(owner).run();
+    await env.DB.prepare('UPDATE users SET status = ? WHERE email = ?').bind(status, owner).run();
     const sent = await mailFrom(slug);
     await write(slug, `user:${person()}`, ['n1']);
     await elapse(slug);
-    expect(sent).toHaveLength(0);
+    return sent;
+  }
+
+  it('承認待ちか拒否された人には送らない', async () => {
+    expect(await noticeWithRow({ approval: true }, person(), 'rejected')).toHaveLength(0);
+    expect(await noticeWithRow({ approval: true }, person(), 'pending')).toHaveLength(0);
+  });
+
+  it('管理者と、承認が無効なサイトでは、表に残った行を見ない', async () => {
+    // 管理者になる前に、承認待ちで表に入った人
+    const admin = person();
+    expect(await noticeWithRow({ approval: true, admin }, admin, 'pending')).toHaveLength(1);
+    // 承認を有効にしていた頃に拒否された行が残っている
+    expect(await noticeWithRow({ approval: false }, person(), 'rejected')).toHaveLength(1);
   });
 
   it('受け取ると決めていない人には送らない', async () => {

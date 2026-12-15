@@ -47,17 +47,22 @@ export async function sendMail(env: MailEnv, mail: Mail, fromName?: string): Pro
 }
 
 /**
- * リクエストの処理から、サイトの名前で送る。文面はサイトの既定の言語（設定の `defaultLang`）で、
- * `compose` が作る。応答を待たせない（`waitUntil`）。実行の文脈が無いとき（テストの `app.request`）は、
- * 送り終えるまで待つ
+ * リクエストの処理から、サイトの名前で送る。文面は `compose` が、受け取る人の言語（`lang`。分からなければ
+ * 設定の `defaultLang`）で作る。応答を待たせない（`waitUntil`）。実行の文脈が無いとき（テストの
+ * `app.request`）は、送り終えるまで待つ
  */
 export function sendSiteMail(
   c: Context<AuthEnv>,
   to: Mail['to'],
   compose: (text: MailText, site: string) => Pick<Mail, 'subject' | 'text'>,
+  lang?: Promise<Lang | null>,
 ): Promise<void> {
   const { siteName, defaultLang } = c.get('config');
-  const task = sendMail(c.env, { to, ...compose(mailText(defaultLang), siteName) }, siteName);
+  const task = (async () => {
+    // 言語を引けなくても、既定の言語で送る
+    const chosen = await lang?.catch(() => null);
+    await sendMail(c.env, { to, ...compose(mailText(chosen ?? defaultLang), siteName) }, siteName);
+  })();
   try {
     c.executionCtx.waitUntil(task);
     return Promise.resolve();
@@ -66,9 +71,15 @@ export function sendSiteMail(
   }
 }
 
-/** 文面の中の URL。サイトのオリジン（vars の `SITE_ORIGIN`）が無ければ、パスだけにする */
+/**
+ * 文面の中の URL。サイトのオリジン（vars の `SITE_ORIGIN`）が無ければ、パスだけにする。リクエストの中から
+ * 送るメールは、`SITE_ORIGIN` が空ならリクエストのオリジンを渡す（`requestOrigin`）
+ */
 export const siteUrl = (origin: string | undefined, path: string): string =>
   origin ? new URL(path, origin).toString() : path;
+
+/** リクエストの中から送るメールの、URL のオリジン。`SITE_ORIGIN` が空なら、リクエストのオリジン */
+export const requestOrigin = (c: Context<AuthEnv>): string => c.env.SITE_ORIGIN || new URL(c.req.url).origin;
 
 const MESSAGES = {
   ja: {
@@ -77,7 +88,7 @@ const MESSAGES = {
       `${email} さんが承認を待っています。\n\n利用者の画面で、承認するか拒否してください。\n${url}\n`,
     approvedSubject: (site: string) => `[${site}] 使えるようになりました`,
     approvedText: (site: string, url: string) => `${site} の管理者が、あなたを承認しました。\n\n${url}\n`,
-    notesSubject: (page: string, count: number) => `「${page}」に新しい付箋が ${count} 件あります`,
+    notesSubject: (site: string, page: string, count: number) => `[${site}] 「${page}」に新しい付箋が ${count} 件あります`,
     notesText: (page: string, count: number, writers: string, url: string) =>
       `あなたが作ったページ「${page}」に、${writers}が付箋を ${count} 件足しました。\n\n${url}\n\n` +
       'この知らせは、プロフィールの画面で止められます。\n',
@@ -88,7 +99,8 @@ const MESSAGES = {
       `${email} is waiting for approval.\n\nApprove or reject them on the users page.\n${url}\n`,
     approvedSubject: (site: string) => `[${site}] You can now use the site`,
     approvedText: (site: string, url: string) => `An administrator of ${site} has approved you.\n\n${url}\n`,
-    notesSubject: (page: string, count: number) => `${count} new note${count === 1 ? '' : 's'} on "${page}"`,
+    notesSubject: (site: string, page: string, count: number) =>
+      `[${site}] ${count} new note${count === 1 ? '' : 's'} on "${page}"`,
     notesText: (page: string, count: number, writers: string, url: string) =>
       `${writers} added ${count} note${count === 1 ? '' : 's'} to "${page}", a page you created.\n\n${url}\n\n` +
       'You can turn these notices off on your profile page.\n',

@@ -3,7 +3,7 @@
 //
 // 承認の `users` とは別の表にする。管理者と、承認が無効なときの利用者も、表示名とアイコンを持てるようにするため。
 import { MAX_DISPLAY_NAME_LENGTH, type Profile } from '../shared/api';
-import { DEFAULT_LANG, type Lang, resolveLang } from '../shared/i18n';
+import { DEFAULT_LANG, isLang, type Lang, resolveLang } from '../shared/i18n';
 import { emailOfActor } from '../shared/note-info';
 
 interface ProfileRow {
@@ -81,6 +81,33 @@ export async function noteNoticeOf(db: D1Database, email: string): Promise<{ lan
     .first<{ notify_notes: number; notify_lang: string | null }>();
   if (!row?.notify_notes) return null;
   return { lang: resolveLang(row.notify_lang ?? undefined, [], DEFAULT_LANG) };
+}
+
+/**
+ * その人へ送るメールの言語（`profiles.notify_lang`）。まだ分からなければ null。
+ * 新しい付箋のメールを受け取るかを決めたときと、承認待ちになったときに記録される
+ */
+export async function mailLangOf(db: D1Database, email: string): Promise<Lang | null> {
+  const row = await db
+    .prepare('SELECT notify_lang FROM profiles WHERE email = ?')
+    .bind(email.toLowerCase())
+    .first<{ notify_lang: string | null }>();
+  const lang = row?.notify_lang ?? undefined;
+  return isLang(lang) ? lang : null;
+}
+
+/**
+ * メールの言語を、まだ記録が無ければ記録する（承認待ちになった人の、そのときの画面の言語。
+ * 承認のメールに使う）。後から本人が選んだ言語は上書きしない
+ */
+export async function rememberMailLang(db: D1Database, email: string, lang: Lang): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO profiles (email, notify_lang, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (email) DO UPDATE SET notify_lang = excluded.notify_lang WHERE profiles.notify_lang IS NULL`,
+    )
+    .bind(email.toLowerCase(), lang, Date.now())
+    .run();
 }
 
 /** 新しい付箋のメールを受け取るかを変える。`lang` はメールの言語 */

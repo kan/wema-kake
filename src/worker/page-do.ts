@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { WemaKakeEnv } from './config';
+import { configForPages, isAdmin, type WemaKakeEnv } from './config';
 import {
   INDEX_DELAY_MS,
   MAX_TITLE_LENGTH,
@@ -134,6 +134,11 @@ interface Attachment {
    * つながった人へ送る。大きさの上限に入らなければ、選択は空（`PageDO.presences` が先）
    */
   presence?: Presence;
+  /**
+   * 接続要求の URL のオリジン（Worker は元のリクエストの URL のまま渡す）。`SITE_ORIGIN` が空のときに、
+   * 新しい付箋のメールのリンクに使う（alarm にはリクエストが無いため）
+   */
+  origin?: string;
 }
 
 /** 接続の presence を、ほかの接続へ送る形にする */
@@ -421,6 +426,8 @@ interface PendingNotice {
   since: number;
   /** 数え始めた操作の seq。送るときに、ここからの操作の履歴を数える */
   fromSeq: number;
+  /** 数え始めたときに分かっていた、サイトのオリジン（`knownOrigin`）。`SITE_ORIGIN` が空のときに使う */
+  origin?: string;
 }
 
 /** `by` の書き込みが、ページを作った人 `owner` の（本人か、その代理の agent）か */
@@ -1117,10 +1124,19 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
     this.ctx.waitUntil(this.scheduleAlarm(Date.now() + INDEX_DELAY_MS));
   }
 
-  /** alarm を `at` に設定する。それより早い時刻に設定済みなら、そのままにする */
-  private async scheduleAlarm(at: number): Promise<void> {
-    const alarm = await this.ctx.storage.getAlarm();
-    if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
+  /**
+   * alarm を `at` に設定する。それより早い時刻に設定済みなら、そのままにする。読んでから書くまでを、
+   * 呼ばれた順に 1 つずつ行う（同じ書き込みから、索引への反映と新しい付箋のメールの 2 つが並んで呼ぶ。
+   * 並べて行うと、両方が古い値を読み、遠い時刻が早い時刻を上書きすることがある）
+   */
+  private scheduleAlarm(at: number): Promise<void> {
+    const run = this.alarmQueue.then(async () => {
+      const alarm = await this.ctx.storage.getAlarm();
+      if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
+    });
+    // 失敗しても、後の呼び出しは進める（失敗は、呼んだ側に返す）
+    this.alarmQueue = run.catch(() => undefined);
+    return run;
   }
 
   /**
@@ -1835,9 +1851,21 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
     if (!canSendMail(this.env) || this.getMeta('note_notice') !== null) return;
     const owner = this.owner();
     if (owner === null || createdNotes(deltas).length === 0 || isWriterOf(owner, by)) return;
-    const notice: PendingNotice = { since: Date.now(), fromSeq: seq };
+    const notice: PendingNotice = { since: Date.now(), fromSeq: seq, origin: this.knownOrigin() };
     this.setMeta('note_notice', JSON.stringify(notice));
     this.ctx.waitUntil(this.scheduleAlarm(notice.since + NOTE_NOTICE_DELAY_MS));
+  }
+
+  /**
+   * 今つながっている接続から分かる、サイトのオリジン。誰もつながっていなければ undefined
+   * （MCP だけで書かれているページなど）
+   */
+  private knownOrigin(): string | undefined {
+    for (const ws of this.ctx.getWebSockets()) {
+      const { origin } = ws.deserializeAttachment() as Attachment;
+      if (origin) return origin;
+    }
+    return undefined;
   }
 
   /**
@@ -1885,8 +1913,14 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
     if (pending === null || now < pending.since + NOTE_NOTICE_DELAY_MS) return;
     const owner = this.owner();
     const email = owner === null ? undefined : emailOfActor(owner);
+    const config = configForPages();
+    // 管理者と、承認が無効なサイトでは、表の状態を見ない（管理者になる前の行や、承認を有効にしていた頃の
+    // 行が残っていることがある）
+    const checkRefused = config.approval && !isAdmin(config, email);
     const [notice, refused] =
-      email === undefined ? [null, false] : await Promise.all([noteNoticeOf(this.env.DB, email), isRefused(this.env.DB, email)]);
+      email === undefined
+        ? [null, false]
+        : await Promise.all([noteNoticeOf(this.env.DB, email), checkRefused && isRefused(this.env.DB, email)]);
     // D1 を待つ間に、ページが消されていることがある
     if (this.version === 0) return;
     // 数えるのと消すのは、待たずに続けて行う（間に届いた付箋を、どちらの知らせからも漏らさない）。
@@ -1901,16 +1935,22 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
     const names = await profilesOfActors(this.env.DB, shown).catch(() => new Map<string, Profile>());
     const writers = shown.map((actor) => ({ name: nameOrDefault(names.get(actor)?.name, actor), person: !isAgentActor(actor) }));
     const text = mailText(notice.lang);
-    await sendMail(this.env, {
-      to: email,
-      subject: text.notesSubject(page, found.count),
-      text: text.notesText(
-        page,
-        found.count,
-        writerList(notice.lang, writers, found.writers.length - shown.length),
-        siteUrl(this.env.SITE_ORIGIN, `/p/${slug}`),
-      ),
-    });
+    const site = config.siteName;
+    await sendMail(
+      this.env,
+      {
+        to: email,
+        subject: text.notesSubject(site, page, found.count),
+        text: text.notesText(
+          page,
+          found.count,
+          writerList(notice.lang, writers, found.writers.length - shown.length),
+          // SITE_ORIGIN が空なら、接続から分かったオリジン（どちらも無ければパスだけ）
+          siteUrl(this.env.SITE_ORIGIN || pending.origin || this.knownOrigin(), `/p/${slug}`),
+        ),
+      },
+      site,
+    );
   }
 
   // --- 取り消しと履歴 ---
@@ -2047,7 +2087,8 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ actor, expiresAt, approvalEmail } satisfies Attachment);
+    const origin = new URL(request.url).origin;
+    server.serializeAttachment({ actor, expiresAt, approvalEmail, origin } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -2327,6 +2368,8 @@ export class PageDO extends DurableObject<WemaKakeEnv> {
 
   /** 承認済みと確かめた時刻（email ごと）。承認済みだったときだけ入れる。Hibernation で消えてよい */
   private approvedAt = new Map<string, number>();
+  /** alarm を設定する処理の、順番待ち（`scheduleAlarm`）。Hibernation で消えてよい */
+  private alarmQueue: Promise<void> = Promise.resolve();
   /** 確かめている最中の問い合わせ（同じ人の問い合わせを、まとめる） */
   private approvalChecks = new Map<string, Promise<boolean>>();
   /** 接続ごとの、中継を数え始めた時刻と数（`allowRelay`）。Hibernation で消えてよい */

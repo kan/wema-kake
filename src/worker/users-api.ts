@@ -2,9 +2,11 @@
 import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { type ApprovalStatus, ERROR_NOT_APPROVED, type Session } from '../shared/api';
+import { requestLang } from '../shared/i18n';
 import type { AuthEnv } from './access';
 import { isAdmin } from './config';
-import { type MailText, sendSiteMail, siteUrl } from './mail';
+import { canSendMail, type MailText, requestOrigin, sendSiteMail, siteUrl } from './mail';
+import { mailLangOf, rememberMailLang } from './profiles';
 import { approvalOf, decideUser, listUsers, pendingCount } from './users';
 
 /**
@@ -19,23 +21,36 @@ export function approvalOfRequest(c: Context<AuthEnv>, fresh = isConnectOrPage(c
 }
 
 /**
- * 新しい人が承認待ちになったことを、管理者の全員へメールで知らせる（issue #131）。1 人ずつ送る
- * （宛先に並べると、ほかの管理者のアドレスが見える）
+ * 新しい人が承認待ちになったことを、管理者の全員へメールで知らせる（issue #131）。1 人ずつ、その管理者の
+ * 言語で送る（宛先に並べると、ほかの管理者のアドレスが見える）。新しい人の今の画面の言語を覚えておき、
+ * 承認のメールに使う
  */
 const mailPending = async (c: Context<AuthEnv>, email: string) => {
+  if (!canSendMail(c.env)) return;
+  const db = c.env.DB;
+  await rememberMailLang(db, email, requestLang(c.req.raw, c.get('config').defaultLang)).catch((e: unknown) =>
+    console.error('wema-kake: could not remember the mail language:', e),
+  );
   const compose = (text: MailText, site: string) => ({
     subject: text.pendingSubject(site),
-    text: text.pendingText(email, siteUrl(c.env.SITE_ORIGIN, '/users')),
+    text: text.pendingText(email, siteUrl(requestOrigin(c), '/users')),
   });
-  await Promise.all([...(c.get('config').admins ?? [])].map((admin) => sendSiteMail(c, admin, compose)));
+  await Promise.all(
+    [...(c.get('config').admins ?? [])].map((admin) => sendSiteMail(c, admin, compose, mailLangOf(db, admin))),
+  );
 };
 
-/** 承認したことを、本人へメールで知らせる（issue #131） */
+/** 承認したことを、本人へ、その人の言語でメールで知らせる（issue #131） */
 const mailApproved = (c: Context<AuthEnv>, email: string) =>
-  sendSiteMail(c, email, (text, site) => ({
-    subject: text.approvedSubject(site),
-    text: text.approvedText(site, siteUrl(c.env.SITE_ORIGIN, '/')),
-  }));
+  sendSiteMail(
+    c,
+    email,
+    (text, site) => ({
+      subject: text.approvedSubject(site),
+      text: text.approvedText(site, siteUrl(requestOrigin(c), '/')),
+    }),
+    mailLangOf(c.env.DB, email),
+  );
 
 const isConnectOrPage = (c: Context<AuthEnv>) =>
   c.req.header('Upgrade') === 'websocket' || (c.req.header('Accept')?.includes('text/html') ?? false);
