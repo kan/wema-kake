@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- Durable Object の `PAGE` の binding を、書かなくてもよいようにした。無ければ、同じ Worker の `PageDO` を `ctx.exports` から使う（互換日付が 2025-11-17 以降のとき）。今の `wrangler.jsonc` の `PAGE` は、そのまま使える。雛形を Vite と cf の構成へ切り替えるための準備で、cf の設定では DO の binding に Worker の名前を書く必要があり、Deploy to Cloudflare のボタンで別の名前を付けると、その binding が別の Worker を指してしまうため（[#148](https://github.com/kan/wema-kake/issues/148)）
+
 ## [0.2.0] - 2026-12-15
 
 ### 追加

@@ -150,11 +150,15 @@ export function resolveConfig(config: WemaKakeConfig = {}): ResolvedConfig {
 }
 
 /**
- * Worker が受け取るバインディングと変数。**名前は固定**で、利用側の `wrangler.jsonc` に
- * この名前で書く（template/wrangler.jsonc）
+ * Worker が受け取るバインディングと変数。**名前は固定**で、利用側の設定にこの名前で書く
+ * （template/wrangler.jsonc）
  */
 export interface WemaKakeEnv {
-  /** ページごとの Durable Object。クラスは、利用側の入口が再 export する `PageDO` */
+  /**
+   * ページごとの Durable Object。クラスは、利用側の入口が再 export する `PageDO`。
+   * 利用側が書かなければ、`ctx.exports.PageDO`（同じ Worker の DO を指す binding）で補う
+   * （`withPageNamespace`）。パッケージの中では、補った後の値だけを使う
+   */
   PAGE: DurableObjectNamespace<PageDO>;
   /** 横断索引（ページの一覧、全文検索、リンク）。スキーマはパッケージの `migrations/` */
   DB: D1Database;
@@ -177,4 +181,28 @@ export interface WemaKakeEnv {
   EMAIL?: SendEmail;
   /** 送信元のアドレス。Email Service に登録したドメインのもの */
   EMAIL_FROM?: string;
+}
+
+/** 利用側から届く env。`PAGE` は書かなくてよい（`withPageNamespace` が補う） */
+export type WemaKakeEnvInput = Omit<WemaKakeEnv, 'PAGE'> & Partial<Pick<WemaKakeEnv, 'PAGE'>>;
+
+/**
+ * `PAGE` が無ければ、`ctx.exports.PageDO` で補った env を返す（issue #148）。
+ *
+ * cf の設定（`cloudflare.config.ts`）では、DO の binding に Worker の名前を書く必要がある。
+ * Deploy to Cloudflare のボタンは、利用者がセットアップの画面で付けた名前でデプロイするので、
+ * 名前を書いた binding は別の Worker を指してしまう。`ctx.exports` は、名前を書かずに同じ Worker の
+ * DO を指せる（互換日付 2025-11-17 から既定で有効）。
+ * **Worker の入口（fetch）と `PageDO` の構築で通すこと。** ほかの処理は、補った後の `env.PAGE` を使う
+ */
+export function withPageNamespace(env: WemaKakeEnvInput, exports: unknown): WemaKakeEnv {
+  if (env.PAGE !== undefined) return env as WemaKakeEnv;
+  const page = (exports as { PageDO?: DurableObjectNamespace<PageDO> } | undefined)?.PageDO;
+  if (page === undefined) {
+    throw new Error(
+      'wema-kake: no PAGE binding and no PageDO in ctx.exports. Re-export PageDO from the Worker entry, ' +
+        'and use a compatibility date on or after 2025-11-17',
+    );
+  }
+  return { ...env, PAGE: page };
 }

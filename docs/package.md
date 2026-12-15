@@ -88,7 +88,7 @@ export default createWemaKake(config);
 
 | 名前 | 種類 | 内容 |
 | --- | --- | --- |
-| `PAGE` | Durable Object | クラスは `PageDO` |
+| `PAGE` | Durable Object | クラスは `PageDO`。省ける。無ければ `ctx.exports.PageDO`（同じ Worker の `PageDO`）を使う（`withPageNamespace`。互換日付が 2025-11-17 以降のとき）。cf の設定では DO の binding に Worker の名前を書く必要があり、Deploy to Cloudflare のボタンで別の名前を付けると別の Worker を指すので、cf の構成では書かない |
 | `DB` | D1 | 横断索引。スキーマは `migrations/` |
 | `IMAGES` | R2 | 付箋に貼った画像 |
 | `ASSETS` | Assets | 画面（`assets.binding`） |
