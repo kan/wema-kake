@@ -4,8 +4,11 @@ name: tagpr-label
 # 中身は kan/tagpr-scripts の共通の workflow。動きは tagpr-scripts の README の「The tagpr workflow」。
 # 作り直しは `tagpr.yml` を `workflow_dispatch` で起動して行うので、`tagpr.yml` の名前と
 # `workflow_dispatch:` を変えない。
+# **`pull_request_target` に戻さない。** GitHub は 2026-12-02 から public repo の `pull_request_target` を
+# 既定のポリシーで止め、run は `startup_failure` になる（kan/tagpr-scripts#18）。共通の workflow も
+# `pull_request` 以外の起動では落ちる。何も checkout しないので、`pull_request` でも PR の中身は走らない
 on:
-  pull_request_target:
+  pull_request:
     types: [labeled, unlabeled]
 
 permissions: {}
@@ -14,7 +17,7 @@ jobs:
   rebuild:
     # **SHA は `tagpr.yml` の呼ぶ行と同じ、`scripts/tagpr/` に取り込んだ tagpr-scripts の commit にする**
     # （AGENTS.md「リリース PR（tagpr）の仕組み」。CI の verify-subtree.mjs が照合する）
-    uses: kan/tagpr-scripts/.github/workflows/tagpr-label.yml@3fb536bb107b6b08940ee49f0a8d5a69e68df211
+    uses: kan/tagpr-scripts/.github/workflows/tagpr-label.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
     permissions:
       actions: write        # tagpr.yml を起動する
       pull-requests: write  # リリース PR を draft にする
