@@ -53,18 +53,20 @@ MCP クライアント ──/mcp──> MCP ┘          │
 | --- | --- |
 | `src/index.ts` | パッケージの入口。**ここが境界**で、ここから export したものだけが、利用側から読まれる前提にする |
 | `src/worker/config.ts` | 設定（`WemaKakeConfig`）とバインディング（`WemaKakeEnv`）の型 |
-| `dev/` | このリポジトリの中の利用側。ルートの `wrangler.jsonc` の `main` がここを指し、ローカル開発とテストに使う。**`template/src/` と同じ形に保つ**（違いは `../src/index` を読むことだけ） |
+| `dev/` | このリポジトリの中の利用側。ルートの `wrangler.jsonc` の `main` がここを指し、ローカル開発とテストに使う（このリポジトリの中は wrangler のまま。雛形は Vite と cf）。**`template/src/` と同じ形に保つ**（違いは `../src/index` を読むことだけ） |
 | `template/` | 利用側の雛形。パッケージに入り、`npx @kanf/wema-kake init`（`bin/wema-kake.mjs`）が書き出す。Deploy to Cloudflare のボタンもここを指す |
 | `dist/lib` | `npm run build:lib`（`tsc -p tsconfig.build.json`）の出力。`exports` が指す |
-| `dist/web` | `npm run build:web`（vite）の出力。利用側の `assets.directory` が直接指す |
+| `dist/web` | `npm run build:web`（vite）の出力。利用側の `vite.config.ts` の `publicDir`（前の雛形では `wrangler.jsonc` の `assets.directory`）が直接指す |
 
 - **パッケージのコードで、グローバルの `Env` を使わない。** バインディングの型は `WemaKakeEnv`。`Env` は `wrangler types` がこのリポジトリの `wrangler.jsonc` から作る型で、`dist/lib` の `.d.ts` に残ると、利用側では別物を指す
-- **バインディング、`assets`、DO の `migrations` を変えたら、`wrangler.jsonc` と `template/wrangler.jsonc` の両方を直す。** 利用側の `wrangler.jsonc` に要る変更は、破壊的変更になる（`docs/package.md` の「互換の決まり」）
+- **バインディング、`assets`、DO のクラスを変えたら、`wrangler.jsonc` と `template/cloudflare.config.ts` の両方を直す。** 利用側の設定に要る変更は、破壊的変更になる（`docs/package.md` の「互換の決まり」）。前の雛形（`wrangler.jsonc`）の利用側も動くように保つ
+- **雛形には `PAGE` の binding を書かない**（パッケージが `ctx.exports.PageDO` で補う。`src/worker/config.ts` の `withPageNamespace`）。cf の DO の binding は Worker の名前を書く必要があり、Deploy to Cloudflare のボタンで別の名前を付けると、別の Worker を指すため
+- **雛形の D1 と R2 には、名前と ID のどちらも書かない**（`bindings.d1()`、`bindings.r2()`）。名前を書くと、cf はアカウントにある同じ名前のものに結び付けるので、同じアカウントにボタンで作った 2 つ目の Wiki が、1 つ目のデータと画像を共有する。省くと、cf が `<Worker の名前>-db` と `<Worker の名前>-images` を作る
 - **`run_worker_first` は `true` のまま保つ。** すべてのリクエストを Worker が受け、API のどのルートにも合わない GET と HEAD を画面のアセットとして返す（`src/worker/index.ts` の末尾）。パスを足しても、利用側の設定は変わらない
   - **API のパスの最初の部分（`/api/` など）を足したら、`src/worker/index.ts` の `DATA_PATHS` に足す。** 足さないと、そのパスの「ない」が画面の 200 になり、承認の関所（設定の `approval`）も掛からない。ページの中身を返さない入口（`/mcp` など）は、`DATA_PATHS` ではなく、JSON の 404 を返す一覧にだけ足す
-- **`bin/wema-kake.mjs` は、雛形の中の埋める場所を名指ししている**（`replaceOnce`）。`template/src/config.ts`、`template/wrangler.jsonc`、`template/package.json`、`template/README.md` のその行を変えたら、あちらも直す（見つからなければ init が落ちるので、黙って既定の値のまま出ることはない）
+- **`bin/wema-kake.mjs` は、雛形の中の埋める場所を名指ししている**（`replaceOnce`）。`template/src/config.ts`、`template/cloudflare.config.ts`、`template/package.json`、`template/README.md` のその行を変えたら、あちらも直す（見つからなければ init が落ちるので、黙って既定の値のまま出ることはない）
 - テストは `src/` を直接読むので、`dist/lib` は要らない。`dist/web` は要る（画面のアセットを返す処理を確かめる）ので、`pretest` が `build:web` を回す
-- 雛形が通るかの確かめ方: `npm pack` → 別のディレクトリで `npx --package=<tgz> wema-kake init <dir> --yes --no-install` → そこで `npm install <tgz>` → `npm run typecheck`、`npx wrangler deploy --dry-run`、`npm run dev`
+- 雛形が通るかの確かめ方: `npm pack` → 別のディレクトリで `npx --package=<tgz> wema-kake init <dir> --yes --no-install` → そこで `npm install <tgz>` → `npm run typecheck`、`npx cf deploy --dry-run`、`npm run dev`。`npm run dev`（Vite）は `cp .dev.vars.example .dev.vars` の後に実行する
 - D1 と DO のスキーマ、同期のプロトコル、MCP のツールを変えるときは、`docs/package.md` の「互換の決まり」に従う。**D1 のマイグレーションと DO の `MIGRATIONS` は、追加のみで書く**
 - **D1 のマイグレーションは、Worker が自分でも当てる**（`src/worker/migrate.ts`。仕組みは `docs/package.md`）。**`migrations/` に足したら `npm run migrations:embed` を実行し、生成された `src/worker/d1-migrations.ts` もコミットする**（手で編集しない。忘れると `test/migrate.test.ts` が落ちる）
   - Worker の要求を経ずに起きる入口（今は DO の `alarm`）を足したら、D1 を使う前に `ensureMigrated` を呼ぶ。更新のデプロイの直後に、Worker が当てるより先に起きることがあるため
@@ -134,9 +136,9 @@ MCP クライアント ──/mcp──> MCP ┘          │
 
 5. **確認と後始末**（approve の後）
    - `publish.yml` の run が通り、npm（`npm view @kanf/wema-kake version`）と GitHub Release に新しい版があること。Release の本文が CHANGELOG の節であること
-   - `publish / Build and check` の「Check the tarball」のステップで、雛形の `npm run typecheck` と `wrangler deploy --dry-run` が走って通っていること
+   - `publish / Build and check` の「Check the tarball」のステップで、雛形の `npm run typecheck` と `cf deploy --dry-run` が走って通っていること
    - provenance が付いていること（`npm view @kanf/wema-kake@X.Y.Z dist.attestations.provenance` が空でない）
-   - **雛形の wema-kake を上げる Dependabot の PR がマージされたことを確かめる**（Deploy to Cloudflare のボタンが `npm ci` で雛形のロックを使う。`npx @kanf/wema-kake init` は範囲を自分の版に書き換え、ロックはパッケージに入らないので、この PR を待たない）。`.github/dependabot.yml` の `/template` の項が、毎日 `@kanf/wema-kake` の新しい版を見て、`template/package.json` の範囲とロックを上げる PR を作る（`versioning-strategy: increase`。`^0.1.0` は `0.2.0` を受けないため）。**`ci.yml` の `automerge-template` のジョブが、`build` と `template-lock`（雛形をその lock のまま `npm ci` して typecheck と `wrangler deploy --dry-run`）が通ったら squash でマージする。** リリース PR に入れられないのは、準備の時点ではその版が npm に無いため。CHANGELOG には書かない
+   - **雛形の wema-kake を上げる Dependabot の PR がマージされたことを確かめる**（Deploy to Cloudflare のボタンが `npm ci` で雛形のロックを使う。`npx @kanf/wema-kake init` は範囲を自分の版に書き換え、ロックはパッケージに入らないので、この PR を待たない）。`.github/dependabot.yml` の `/template` の項が、毎日 `@kanf/wema-kake` の新しい版を見て、`template/package.json` の範囲とロックを上げる PR を作る（`versioning-strategy: increase`。`^0.1.0` は `0.2.0` を受けないため）。**`ci.yml` の `automerge-template` のジョブが、`build` と `template-lock`（雛形をその lock のまま `npm ci` して typecheck と `cf deploy --dry-run`）が通ったら squash でマージする。** リリース PR に入れられないのは、準備の時点ではその版が npm に無いため。CHANGELOG には書かない
      - **publish の翌日を過ぎたら、PR がマージされて閉じているかを見る。** 開いたままなら、自動でマージされなかった。major の版へ上げる PR（ジョブのマージのステップが飛ばされ、CI は緑のまま）、`template/package.json` と `template/package-lock.json` の他にも変更がある PR（ジョブが赤になる）、検査の失敗やマージの衝突（どこかのジョブが赤になる）のどれか。原因を見て、直すか中身を確かめてから、手で squash でマージする
      - 次の日を過ぎても PR が来なければ、手で上げる。`cd template && npm install @kanf/wema-kake@latest --package-lock-only`。minor を上げたときは、`template/package.json` の範囲も上げる
      - **template に依存を足したら、`dependabot.yml` の `/template` の `ignore` にも足す**（version update を wema-kake だけに絞るため）
@@ -170,7 +172,7 @@ MCP クライアント ──/mcp──> MCP ┘          │
   - **同じ PR で、`tagpr.yml` / `tagpr-label.yml` / `publish.yml` の呼ぶ行（`uses: kan/tagpr-scripts/...@<SHA>`）の SHA を上げる。** 上げ先は取り込んだ tagpr-scripts の commit で、squash のコミットのメッセージにある `git-subtree-split` の SHA。wema-kake の squash やマージのコミットの SHA ではない。CI の `node scripts/tagpr/verify-subtree.mjs` が、`scripts/tagpr/` の tree とこの SHA の commit の tree を照合する
   - **この PR だけはマージコミットで入れる**（`gh pr merge <番号> --merge`）。subtree は前回の取り込みを自分のコミットから探すので、squash すると次の pull が壊れる
   - 取り込む PR は CHANGELOG に書かない（利用側に届かない）
-- **`publish.yml` は kan/tagpr-scripts の共通の workflow `publish-npm.yml` を呼ぶだけ**（kan/tagpr-scripts#15）。ジョブの分け方（依存のコードを書き込みの権限の無いジョブだけで走らせる）、stage、GitHub Release の作成はそちらにある。動きは `scripts/tagpr/README.md` の「The npm publish workflow」。この repo で渡すのは `check`（lint、テスト）、`check-tarball`（tgz から雛形を作って typecheck と `wrangler deploy --dry-run`）、`access: public` だけ。tgz は `prepack`（`npm run build`）で作られる
+- **`publish.yml` は kan/tagpr-scripts の共通の workflow `publish-npm.yml` を呼ぶだけ**（kan/tagpr-scripts#15）。ジョブの分け方（依存のコードを書き込みの権限の無いジョブだけで走らせる）、stage、GitHub Release の作成はそちらにある。動きは `scripts/tagpr/README.md` の「The npm publish workflow」。この repo で渡すのは `check`（lint、テスト）、`check-tarball`（tgz から雛形を作って typecheck と `cf deploy --dry-run`）、`access: public` だけ。tgz は `prepack`（`npm run build`）で作られる
   - **呼ぶ行の SHA は `tagpr.yml` / `tagpr-label.yml` と同じにする**（`verify-subtree.mjs` がこの行も照合する）。subtree を取り込む PR で 3 行とも上げる
   - `publish.yml` には `concurrency` を置く（1 つのタグに 1 run、止めない）。共通の workflow には置かれていないので deadlock しない
 - **`publish.yml` は `workflow_dispatch` でタグを ref にして起動する**（共通の `tagpr.yml` の `release` ジョブ）。GITHUB_TOKEN で push したタグでは `push: tags` が起動しないが、`workflow_dispatch` は例外として起動できる。`workflow_call` で同じ run から呼ぶ形にしないこと。run の主体が `tagpr.yml`、ref が `refs/heads/main` になり、npm の Trusted Publisher（`publish.yml` を登録してある）と provenance がそれを名乗る。**`publish.yml` の名前を変えない**

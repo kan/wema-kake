@@ -5,8 +5,11 @@
 | ファイル | 中身 |
 | --- | --- |
 | `src/config.ts` | サイトの名前、既定の言語、MCP を有効にするか、最初のページを作るか |
-| `wrangler.jsonc` | Worker の名前、バインディング、デプロイ先ごとの値（Access の設定、サイトのオリジン） |
+| `cloudflare.config.ts` | Worker の名前、バインディング、デプロイ先ごとの値（Access の設定、サイトのオリジン）。cf と Vite が読む |
+| `vite.config.ts` | 開発サーバとビルドの設定。画面は `@kanf/wema-kake` のビルド済みのものを写す |
 | `src/index.ts` | Worker の入口。設定を `@kanf/wema-kake` に渡すだけ |
+
+D1 のマイグレーションは、更新の後の最初の要求のときに Worker が自分で当てます（記録は D1 の `d1_migrations`）。手で当てる手順はありません。
 
 ## ローカルでの開発
 
@@ -16,23 +19,25 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-`http://localhost:8787/` で開けます。ローカルでは Access を通らず、`.dev.vars` の `DEV_USER_EMAIL` が利用者になります。
+`http://localhost:5173/` で開けます。ローカルでは Access を通らず、`.dev.vars` の `DEV_USER_EMAIL` が利用者になります（`cloudflare.config.ts` は、開発サーバのときだけ Access の値を空にし、`DEV_USER_EMAIL` を宣言します）。D1、R2、Durable Object のローカルのデータは `.cloudflare/state` に置かれます。
 
 ## 最初のデプロイ
 
-Cloudflare のアカウントがあれば、ほかに要るものはありません。D1 と R2 は、`wrangler deploy` がバインディングから作ります。
+Cloudflare のアカウントがあれば、ほかに要るものはありません。D1 と R2 は、`cf deploy` が最初のデプロイで作ります。名前は `<Worker の名前>-db` と `<Worker の名前>-images` です。アカウントに D1 か R2 がすでにあると、手元の `cf deploy` は、既存のものにつなぐか新しく作るかを聞きます。新しく作るほう（既定）を選んでください。
 
 ```sh
-npx wrangler login
-npm run deploy:first
+npx cf auth login
+npm run deploy
 ```
+
+Deploy to Cloudflare のボタンで入れたときは、ボタンがここまでを済ませています。
 
 **デプロイしただけでは、まだ使えません。** Access を設定するまで、画面と API は 500 を返します（保護のない状態で公開しないためです）。続けて、下の「Access の設定」を行います。
 
 ## Access の設定
 
 1. Cloudflare Zero Trust で、Access アプリケーション（Self-hosted）を 1 つ作る。宛先は Worker のホスト名だけ（パスは空）、ポリシーは Allow
-2. チームドメイン（`https://<team>.cloudflareaccess.com`。末尾の `/` は付けない）と AUD タグを、`wrangler.jsonc` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` に書いて、`npm run deploy` でデプロイし直す
+2. チームドメイン（`https://<team>.cloudflareaccess.com`。末尾の `/` は付けない）と AUD タグを、`cloudflare.config.ts` の定数 `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` に書く。`npm run deploy` でデプロイし直す（ボタンで入れたときは、作られたリポジトリへ push すると Workers Builds がデプロイし直す）
 3. MCP を使うなら、そのアプリケーションの Additional settings の「OAuth」で **Managed OAuth** を有効にし、Allowed redirect URIs に、つなぐクライアントのコールバックを入れる
    - claude.ai: `https://claude.ai/api/mcp/auth_callback`
    - ChatGPT: `https://chatgpt.com/connector_platform_oauth_redirect`
@@ -100,22 +105,19 @@ Cloudflare Email Service（Workers Paid プランが要ります）でメール�
 - 管理者が承認した → 本人へ
 - 自分が作ったページに、ほかの人が付箋を足した → 作った人へ。プロフィールの画面（ヘッダーの自分のアイコン）で受け取ると決めた人だけ。10 分ほどの間の付箋を 1 通にまとめます
 
-Cloudflare のダッシュボードの Email Service で、送信元にするドメインを登録してから、`wrangler.jsonc` に次を足します。
+Cloudflare のダッシュボードの Email Service で、送信元にするドメインを登録してから、`cloudflare.config.ts` の `env` に次を足します。
 
-```jsonc
-"send_email": [{ "name": "EMAIL" }],
-"vars": {
-  // ほかの vars はそのまま
-  "EMAIL_FROM": "notice@example.com"
-}
+```ts
+EMAIL: bindings.sendEmail(),
+EMAIL_FROM: bindings.text('notice@example.com'),
 ```
 
 - `EMAIL_FROM` は、登録したドメインのアドレスにします
 - バインディングと `EMAIL_FROM` の両方が無ければ、メールは送りません（プロフィールの画面にも設定が出ません）
-- **`wrangler.jsonc` の vars の `SITE_ORIGIN` に、サイトのオリジン（`https://wiki.example.com` の形）を入れてください。** 文面のリンクはここから作ります。空のときは、承認の 2 つはリクエストのオリジンで、新しい付箋のメールはそのページを開いているブラウザの接続のオリジンで補います。誰も開いていないページ（AI だけが書いたページなど）では、リンクがパスだけになり、押せません
+- **`cloudflare.config.ts` の定数 `SITE_ORIGIN` に、サイトのオリジン（`https://wiki.example.com` の形）を入れてください。** 文面のリンクはここから作ります。空のときは、承認の 2 つはリクエストのオリジンで、新しい付箋のメールはそのページを開いているブラウザの接続のオリジンで補います。誰も開いていないページ（AI だけが書いたページなど）では、リンクがパスだけになり、押せません
 - メールは、受け取る人の言語で書きます。新しい付箋のメールを受け取るかをプロフィールの画面で変えた人は、そのときの画面の言語です。承認待ちになった人には、初めて来たときの画面の言語で承認のメールを送ります。どちらも分からない人（プロフィールの画面を使ったことのない管理者など）には、設定の `defaultLang` の言語で書きます
 - 送れなくても（送信の上限を超えたときなど）、承認や書き込みは失敗しません。送れなかったメールは送り直しません
-- `wrangler dev` では、送らずにログへ出します
+- 開発サーバ（`npm run dev`）では、送らずにログへ出します
 
 ## MCP の接続を切る
 
@@ -147,4 +149,4 @@ npm update @kanf/wema-kake
 npm run deploy
 ```
 
-`npm run deploy` は、D1 のマイグレーションを当ててから Worker をデプロイします。版ごとの変更と、利用側で要る作業は、wema-kake のリリースノートに書かれます。
+`npm run deploy`（`cf deploy`）は、Vite でビルドしてから Worker をデプロイします。新しい版の D1 のマイグレーションは、デプロイの後の最初の要求で Worker が当てます。版ごとの変更と、利用側で要る作業は、wema-kake のリリースノートに書かれます。

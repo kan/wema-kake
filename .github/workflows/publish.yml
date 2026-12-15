@@ -37,5 +37,5 @@ jobs:
         cd site
         npm install "$TARBALL"
         npm run typecheck
-        npx wrangler deploy --dry-run
+        npx cf deploy --dry-run
       access: public

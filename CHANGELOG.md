@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- 雛形（`npx @kanf/wema-kake init` と Deploy to Cloudflare のボタン）を、wrangler（`wrangler.jsonc`）から Vite と [cf](https://developers.cloudflare.com/cf/)（`cloudflare.config.ts` と `vite.config.ts`）の構成へ切り替えた。開発サーバは `npm run dev`（vite、`http://localhost:5173`）、デプロイは `npm run deploy`（`cf deploy`）。D1 のマイグレーションは Worker が当てるので、`deploy:first` と `db:migrate` は無くなった。Access の値とサイトのオリジンは、`cloudflare.config.ts` の定数に書く。D1 と R2 は名前を書かず、最初のデプロイで `<Worker の名前>-db` と `<Worker の名前>-images` が作られる（同じアカウントにボタンで 2 つ目を作っても、別のものになる）。前の雛形から作ったリポジトリは、そのまま更新できる。移すときの手順は [docs/package.md](https://github.com/kan/wema-kake/blob/main/docs/package.md) の「wrangler の構成から移す」（[#148](https://github.com/kan/wema-kake/issues/148)）
+
 ## [0.2.1] - 2026-12-16
 
 ### 変更

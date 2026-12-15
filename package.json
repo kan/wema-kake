@@ -26,7 +26,7 @@
   "bin": {
     "wema-kake": "bin/wema-kake.mjs"
   },
-  "//files": "dist/web はビルド済みの画面で、利用側の wrangler.jsonc の assets.directory が直接指す。migrations も migrations_dir で直接指す（どちらもコピーしない）。雛形のロックは入れない（publish の時点の版と噛み合わない）",
+  "//files": "dist/web はビルド済みの画面で、利用側の vite.config.ts の publicDir（前の雛形では wrangler.jsonc の assets.directory）が直接指す。migrations は前の雛形の migrations_dir が直接指すので残す（今の雛形では Worker が src/worker/d1-migrations.ts から当てる）。雛形のロックは入れない（publish の時点の版と噛み合わない）",
   "files": [
     "dist/lib",
     "dist/web",

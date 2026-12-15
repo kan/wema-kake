@@ -1,6 +1,6 @@
 // この Wiki の設定。どの項目も省ける（省いたときの値は、各項目のコメントにある）。
 //
-// デプロイ先ごとの値（Access の設定、サイトのオリジン）は、ここではなく wrangler.jsonc の vars に書く
+// デプロイ先ごとの値（Access の設定、サイトのオリジン）は、ここではなく cloudflare.config.ts に書く
 import type { WemaKakeConfig } from '@kanf/wema-kake';
 
 const config: WemaKakeConfig = {

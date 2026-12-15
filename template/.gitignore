@@ -1,8 +1,10 @@
 node_modules/
 
-# wrangler の作業場所と、生成する型
-.wrangler/
-worker-configuration.d.ts
+# cf と Vite の作業場所（ビルドの出力、ローカルのデータ、生成する型）
+.cloudflare/
 
 # 手元の secret。.dev.vars.example をコピーして作る
-.dev.vars
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

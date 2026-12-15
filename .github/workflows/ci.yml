@@ -41,7 +41,7 @@ jobs:
           cd site
           npm install "$tgz"
           npm run typecheck
-          npx wrangler deploy --dry-run
+          npx cf deploy --dry-run
 
   # 雛形（template/）を、その package-lock.json のまま入れて通るか。Deploy to Cloudflare のボタンと
   # 同じく npm ci で入れる。上の build の template は手元の tgz を入れるので、雛形の lock は確かめない。
@@ -62,7 +62,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npx wrangler deploy --dry-run
+          npx cf deploy --dry-run
 
   # 雛形の wema-kake を上げる Dependabot の PR を、build と template-lock が通ったら squash でマージする。
   # Deploy to Cloudflare のボタンは main の template/ を lock ごと使うので、マージを待つ間は前の版で作られる

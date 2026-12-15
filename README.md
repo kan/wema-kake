@@ -20,7 +20,7 @@ cd my-wiki
 npm run dev
 ```
 
-`init` は、ディレクトリ、サイトの名前、既定の言語を聞いて、雛形を書き出します。`http://localhost:8787/` で開けます。
+`init` は、ディレクトリ、サイトの名前、既定の言語を聞いて、雛形を書き出します。`http://localhost:5173/` で開けます。雛形は Vite と [cf](https://developers.cloudflare.com/cf/)（`cloudflare.config.ts`）で組みます。
 
 雛形から GitHub のリポジトリを作ってデプロイするなら、Deploy to Cloudflare のボタンも使えます。
 
@@ -33,7 +33,8 @@ npm run dev
 | ファイル | 中身 |
 | --- | --- |
 | `src/config.ts` | サイトの名前、既定の言語、MCP を有効にするか、最初のページを作るか |
-| `wrangler.jsonc` | Worker の名前、バインディング、デプロイ先ごとの値（Access の設定、サイトのオリジン） |
+| `cloudflare.config.ts` | Worker の名前、バインディング、デプロイ先ごとの値（Access の設定、サイトのオリジン） |
+| `vite.config.ts` | 開発サーバとビルドの設定 |
 | `src/index.ts` | Worker の入口。設定を `@kanf/wema-kake` に渡すだけ |
 
 ```ts
@@ -45,7 +46,9 @@ export { PageDO };
 export default createWemaKake(config);
 ```
 
-D1 のマイグレーションと画面は、`wrangler.jsonc` がパッケージの中（`node_modules/@kanf/wema-kake`）を直接指します。コピーしないので、更新で取り残されません。
+画面は、`vite.config.ts` がパッケージの中（`node_modules/@kanf/wema-kake`）を直接指します。D1 のマイグレーションは、Worker が自分で当てます。どちらもコピーしないので、更新で取り残されません。
+
+wrangler（`wrangler.jsonc`）で組んだ前の雛形から作ったリポジトリは、そのまま更新できます。Vite と cf へ移す手順は [docs/package.md](docs/package.md) の「wrangler の構成から移す」にあります。
 
 ### 更新
 
@@ -54,7 +57,7 @@ npm update @kanf/wema-kake
 npm run deploy
 ```
 
-`npm run deploy` は、D1 のマイグレーションを当ててから Worker をデプロイします。何を破壊的変更と呼び、版をまたいでデータをどう引き継ぐかは、[docs/package.md](docs/package.md) に書いてあります。
+`npm run deploy`（`cf deploy`）は、Vite でビルドしてから Worker をデプロイします。新しい版の D1 のマイグレーションは、デプロイの後の最初の要求で Worker が当てます。何を破壊的変更と呼び、版をまたいでデータをどう引き継ぐかは、[docs/package.md](docs/package.md) に書いてあります。
 
 ## できること
 
