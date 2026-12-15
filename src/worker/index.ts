@@ -4,6 +4,7 @@ import { assetServer } from './assets';
 import { canWrite, isAdmin, resolveConfig, setConfigForPages, type WemaKakeConfig } from './config';
 import { images } from './images';
 import { handleMcp } from './mcp/server';
+import { ensureMigrated } from './migrate';
 import { ACTOR_HEADER, APPROVAL_CHECK_HEADER, AUTH_EXPIRES_HEADER } from './page-do';
 import { pagesApi, validSlug } from './pages-api';
 import { profilesApi } from './profiles-api';
@@ -26,7 +27,9 @@ export function createApp(options: WemaKakeConfig = {}) {
   const serveAsset = assetServer(config);
   const app = new Hono<AuthEnv>();
 
+  // D1 のマイグレーションを、ほかのどの処理よりも先に当てる（isolate ごとに 1 回。src/worker/migrate.ts）
   app.use(async (c, next) => {
+    await ensureMigrated(c.env.DB);
     c.set('config', config);
     await next();
   });
