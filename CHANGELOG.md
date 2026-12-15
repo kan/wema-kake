@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
 ### 変更
 
 - Durable Object の `PAGE` の binding を、書かなくてもよいようにした。無ければ、同じ Worker の `PageDO` を `ctx.exports` から使う（互換日付が 2025-11-17 以降のとき）。今の `wrangler.jsonc` の `PAGE` は、そのまま使える。雛形を Vite と cf の構成へ切り替えるための準備で、cf の設定では DO の binding に Worker の名前を書く必要があり、Deploy to Cloudflare のボタンで別の名前を付けると、その binding が別の Worker を指してしまうため（[#148](https://github.com/kan/wema-kake/issues/148)）
@@ -148,6 +150,7 @@
 
 最初の公開版。利用側が雛形（`npx @kanf/wema-kake init`）から自分の Worker を作り、npm のこのパッケージを使ってデプロイする。
 
+[0.2.1]: https://github.com/kan/wema-kake/releases/tag/v0.2.1
 [0.2.0]: https://github.com/kan/wema-kake/releases/tag/v0.2.0
 [0.1.11]: https://github.com/kan/wema-kake/releases/tag/v0.1.11
 [0.1.10]: https://github.com/kan/wema-kake/releases/tag/v0.1.10
