@@ -15,7 +15,7 @@ D1 のマイグレーションは、更新の後の最初の要求のときに W
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars
+cp .dev.vars.sample .dev.vars
 npm run dev
 ```
 
