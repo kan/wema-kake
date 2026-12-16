@@ -78,7 +78,7 @@ async function init() {
     await restoreGitignore(target);
     await fill(target, { slug, siteName, defaultLang });
     // ローカル開発の主体。.dev.vars は .gitignore に入っている
-    await cp(join(target, '.dev.vars.example'), join(target, '.dev.vars'));
+    await cp(join(target, '.dev.vars.sample'), join(target, '.dev.vars'));
 
     process.stdout.write(`\nCreated ${target}\n`);
     const install = skipInstall
@@ -180,8 +180,8 @@ async function restoreGitignore(target) {
 
 /** 生成物と手元の物は持っていかない（repo から直に走らせたときのため） */
 function packableOnly(source) {
-  // .dev.vars* と .env* は、template/.gitignore と同じく .example だけを写す
-  return !/[\\/](node_modules|\.cloudflare|package-lock\.json|(\.dev\.vars|\.env)(?!\.example$)[^\\/]*)$/.test(source);
+  // .dev.vars* と .env* は、template/.gitignore と同じく .dev.vars.sample と .env.example だけを写す
+  return !/[\\/](node_modules|\.cloudflare|package-lock\.json|\.dev\.vars(?!\.sample$)[^\\/]*|\.env(?!\.example$)[^\\/]*)$/.test(source);
 }
 
 /** 1 か所だけ置き換える。見つからないか、2 か所以上あれば落とす（雛形を直した日に黙って素通りしない） */

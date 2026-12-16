@@ -2,4 +2,6 @@
 # ローカル開発では Access がないので、この email を変更の主体として使う（/mcp の主体は agent:local になる）。
 # localhost（と、.localhost で終わるホスト名）へのリクエストでだけ有効。
 # 開発サーバ（npm run dev）では、cloudflare.config.ts が Access の値を空にして、この名前を宣言する
+# このファイルの名前を .dev.vars.example にしないこと。Deploy to Cloudflare のボタンが読み、ここの値を
+# デプロイした Worker の secret にする
 DEV_USER_EMAIL=dev@example.com

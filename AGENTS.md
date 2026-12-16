@@ -66,7 +66,8 @@ MCP クライアント ──/mcp──> MCP ┘          │
   - **API のパスの最初の部分（`/api/` など）を足したら、`src/worker/index.ts` の `DATA_PATHS` に足す。** 足さないと、そのパスの「ない」が画面の 200 になり、承認の関所（設定の `approval`）も掛からない。ページの中身を返さない入口（`/mcp` など）は、`DATA_PATHS` ではなく、JSON の 404 を返す一覧にだけ足す
 - **`bin/wema-kake.mjs` は、雛形の中の埋める場所を名指ししている**（`replaceOnce`）。`template/src/config.ts`、`template/cloudflare.config.ts`、`template/package.json`、`template/README.md` のその行を変えたら、あちらも直す（見つからなければ init が落ちるので、黙って既定の値のまま出ることはない）
 - テストは `src/` を直接読むので、`dist/lib` は要らない。`dist/web` は要る（画面のアセットを返す処理を確かめる）ので、`pretest` が `build:web` を回す
-- 雛形が通るかの確かめ方: `npm pack` → 別のディレクトリで `npx --package=<tgz> wema-kake init <dir> --yes --no-install` → そこで `npm install <tgz>` → `npm run typecheck`、`npx cf deploy --dry-run`、`npm run dev`。`npm run dev`（Vite）は `cp .dev.vars.example .dev.vars` の後に実行する
+- 雛形が通るかの確かめ方: `npm pack` → 別のディレクトリで `npx --package=<tgz> wema-kake init <dir> --yes --no-install` → そこで `npm install <tgz>` → `npm run typecheck`、`npx cf deploy --dry-run`、`npm run dev`。`npm run dev`（Vite）は、init が `.dev.vars.sample` から書いた `.dev.vars` で動く
+- **雛形の `.dev.vars.sample` を `.dev.vars.example`（と `.env.example`）にしないこと。** Deploy to Cloudflare のボタンは、cf の構成の repo でもこのファイルを読む。セットアップの画面に値の入った secret の欄を出し、デプロイした Worker に `DEV_USER_EMAIL` を載せる（2026-12-16 に確かめた。ボタンの文書の「cf の repo では尋ねない」とは違う）
 - D1 と DO のスキーマ、同期のプロトコル、MCP のツールを変えるときは、`docs/package.md` の「互換の決まり」に従う。**D1 のマイグレーションと DO の `MIGRATIONS` は、追加のみで書く**
 - **D1 のマイグレーションは、Worker が自分でも当てる**（`src/worker/migrate.ts`。仕組みは `docs/package.md`）。**`migrations/` に足したら `npm run migrations:embed` を実行し、生成された `src/worker/d1-migrations.ts` もコミットする**（手で編集しない。忘れると `test/migrate.test.ts` が落ちる）
   - Worker の要求を経ずに起きる入口（今は DO の `alarm`）を足したら、D1 を使う前に `ensureMigrated` を呼ぶ。更新のデプロイの直後に、Worker が当てるより先に起きることがあるため

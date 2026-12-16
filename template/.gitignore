@@ -3,8 +3,8 @@ node_modules/
 # cf と Vite の作業場所（ビルドの出力、ローカルのデータ、生成する型）
 .cloudflare/
 
-# 手元の secret。.dev.vars.example をコピーして作る
+# 手元の secret。.dev.vars.sample をコピーして作る
 .dev.vars*
-!.dev.vars.example
+!.dev.vars.sample
 .env*
 !.env.example
