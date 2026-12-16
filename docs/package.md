@@ -43,7 +43,9 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
   - `bindings.text()` は `.dev.vars` で上書きされない。そのため、Access の 2 つは `development` のときだけ `bindings.text('')` にする
   - production（`vite build`、`cf deploy`、ボタン）の Worker には `DEV_USER_EMAIL` が載らない。`cf deploy --dry-run` のバインディングの一覧で確かめられる
   - **値の見本のファイルは `.dev.vars.sample` にする。** `.dev.vars.example` だと、ボタンがセットアップの画面に secret の欄を出し（値は見本のまま入って、見えない）、デプロイした Worker に secret として載せる（0.3.0 の雛形で確かめた）
-- **Vite の root は利用側のリポジトリのルートなので、`vite.config.ts` の `server.fs.deny` に `.dev.vars` を足す。** 足さないと、開発サーバが `GET /.dev.vars` に中身を返す。指定すると既定を置き換えるので、既定の分（`.env` 系、証明書、`.git`）も並べる
+- **Vite の root は利用側のリポジトリのルートだが、`vite.config.ts` に `server.fs.deny` を書かない。**
+  - `@cloudflare/vite-plugin` が、`.dev.vars`、`.dev.vars.*`、`.env` 系、証明書、`.git`、`.cloudflare`、`.wrangler` などを `server.fs.deny` に足す。開発サーバは `GET /.dev.vars` に中身を返さない（2.0.3 で確かめた）
+  - 利用側が `deny` を書くと、Vite の既定の一覧を置き換える（プラグインの一覧は継ぎ足される）ので、書く利点が無い
 - 型は `cf workers types` が `.cloudflare/types/index.d.ts` に書く（ログインは要らない）。`cf deploy --dry-run` もログインなしで通るので、CI の雛形の検査はこの 2 つで行う
 - ローカルの状態は `.cloudflare/state` に置かれる
 - **Deploy to Cloudflare のボタンは、次の 3 つがそろうと cf の構成として扱う。**
@@ -64,7 +66,7 @@ wema-kake は npm のパッケージ `@kanf/wema-kake` で、デプロイ物で�
    - `PAGE` の binding（`bindings.durableObject(...)`）を消す。`exports` の `PageDO`（`storage: 'sqlite'`）は残す
    - `migrations_dir` に当たる設定は書かない
    - 雛形の `cloudflare.config.ts` と同じ形で、`mode` が `development` のときだけ Access の値を空にし、`DEV_USER_EMAIL` を `bindings.secret()` で宣言する。Worker の名前、D1 の名前と ID、R2 の名前、Access の値は、`wrangler.jsonc` の値のまま残す（D1 と R2 の名前は、雛形と違って省かない。今のデータを指すため。**Worker の名前を変えない。** DO のデータは、Worker の名前とクラス名に結び付いている）
-4. `cf migrate` が書いた `vite.config.mts` を、雛形の `vite.config.ts` に置き換える（`publicDir` と `server.fs.deny`）
+4. `cf migrate` が書いた `vite.config.mts` を、雛形の `vite.config.ts` に置き換える（`publicDir`）
 5. 次の 4 つを雛形に合わせ、`wrangler.jsonc` と wrangler の依存を消す
    - `package.json` の `scripts`（`dev`、`build`、`deploy`、`typecheck`）
    - `tsconfig.json`（`types` と `include`）

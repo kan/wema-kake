@@ -6,12 +6,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   // 画面は @kanf/wema-kake に入っているビルド済みのもの。ビルドで出力へ写され、Static Assets として上がる
   publicDir: 'node_modules/@kanf/wema-kake/dist/web',
+  // .dev.vars は、プラグインが server.fs.deny に足すので、開発サーバは配らない（.env 系、証明書、
+  // .git、.cloudflare なども同じ）。ここで deny を書くと Vite の既定の一覧を置き換えるので、書かない
   plugins: [cloudflare()],
-  server: {
-    fs: {
-      // **.dev.vars を配らない。** Vite の root がこのディレクトリなので、塞がないと `GET /.dev.vars` に
-      // 中身を返す。指定すると既定（.env 系、証明書、.git）を置き換えるので、それも並べる
-      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '.dev.vars', '.dev.vars.*'],
-    },
-  },
 });
