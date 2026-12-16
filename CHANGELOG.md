@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
 ### 修正
 
 - 雛形の `.dev.vars.example` を `.dev.vars.sample` に改名した。Deploy to Cloudflare のボタンは `.dev.vars.example` を読み、セットアップの画面に `DEV_USER_EMAIL` の欄を出して（値は見本の `dev@example.com` が入っていて、見えない）、デプロイした Worker に secret として載せていた。この値はローカルのホスト名への要求でしか使われないので、デプロイした Worker の動きは変わらない。ボタンで入れた人は（前の wrangler の雛形でも同じ）、ダッシュボードの Worker の「Settings」→「Variables and Secrets」で `DEV_USER_EMAIL` を消すとよい。リポジトリの `.dev.vars.example` も `.dev.vars.sample` に改名し、`.gitignore` の `!.dev.vars.example` の行を `!.dev.vars.sample` にする（[#148](https://github.com/kan/wema-kake/issues/148)）
@@ -160,6 +162,7 @@
 
 最初の公開版。利用側が雛形（`npx @kanf/wema-kake init`）から自分の Worker を作り、npm のこのパッケージを使ってデプロイする。
 
+[0.3.1]: https://github.com/kan/wema-kake/releases/tag/v0.3.1
 [0.3.0]: https://github.com/kan/wema-kake/releases/tag/v0.3.0
 [0.2.1]: https://github.com/kan/wema-kake/releases/tag/v0.2.1
 [0.2.0]: https://github.com/kan/wema-kake/releases/tag/v0.2.0
