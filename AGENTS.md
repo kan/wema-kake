@@ -74,7 +74,7 @@ MCP クライアント ──/mcp──> MCP ┘          │
 
 ## PR 運用
 
-**変更はブランチを切って PR にし、マージして main に入れる**（tagpr へ移った 2026-11 から。それまでは main へ直接 push していた）。**main へ直接 push しない。** ruleset では強制していないので、守るのは手順の側。
+**変更はブランチを切って PR にし、マージして main に入れる**。**main へ直接 push しない。** ruleset では強制していないので、守るのは手順の側。
 
 - ブランチの push と PR の作成は、ユーザーの承認を得てから行う
 - マージは squash。**例外は `scripts/tagpr/` の subtree を取り込む PR で、マージコミットで入れる**（下の「リリース PR（tagpr）の仕組み」）
@@ -242,9 +242,9 @@ MCP クライアント ──/mcp──> MCP ┘          │
   - 付箋のたびには送らない。作った人でない人（作った人の代理の agent も除く）が付箋を足すと、DO は、その操作の `seq` と時刻を `meta` の `note_notice` に記録する（記録があれば何もしない）。`NOTE_NOTICE_DELAY_MS`（10 分）後の alarm で、その `seq` からの操作の履歴を数えて、1 通にまとめて送る。数えるのは、今もページにある付箋だけ（消した付箋は数えず、削除を戻した付箋は 1 枚）。取り消した操作と取り消しの操作は数えない。受け取るかと、承認待ちか拒否されていないか（`isRefused`）は、送るときに D1 で確かめる（書き込みのたびに D1 を読まない）。管理者と、承認が無効なサイトでは `isRefused` を見ない（管理者になる前の行や、承認を有効にしていた頃の行が残っていることがある）。D1 を読めなければ記録を残して alarm の再実行に任せ、読めたら送る前に記録を消す（送信に失敗しても送り直さない）
   - DO は設定を受け取らない。DO が設定を使うとき（新しい付箋のメールのサイトの名前、管理者、承認）は、`createApp` がモジュールの変数に置いた値を読む（`src/worker/config.ts` の `setConfigForPages` / `configForPages`）。利用側の入口のモジュールは DO を動かす isolate でも評価され、そこで `createWemaKake` が呼ばれるため。**DO が使う設定を、書き込みの経路ごとに引数で渡す形にしないこと**（経路を足したときに渡し忘れる）。1 つの Worker で別の設定の `createApp` を 2 回呼ぶと、後の設定になる
   - 文面の URL は vars の `SITE_ORIGIN` から作る。承認の 2 つは、空ならリクエストのオリジンで作る（`requestOrigin`）。新しい付箋のメールは alarm から送るので、リクエストが無い。空のときは、数え始めたときか送るときの、そのページのブラウザの接続のオリジン（WebSocket の接続要求の URL。アタッチメントの `origin`、`knownOrigin`）を使う。どちらにも無ければ（MCP だけで書かれ、誰も開いていないページ）、パスだけになる（雛形の README で、メールを使うなら設定するよう書いてある）
-  - 設定は `wrangler.jsonc` の `vars` の `ACCESS_TEAM_DOMAIN`（`https://<team>.cloudflareaccess.com`）と `ACCESS_AUD`（Access アプリケーションの AUD タグ）。両方が空なら 500 を返す
-  - ローカル開発は `.dev.vars` の `DEV_USER_EMAIL` を使う（`.dev.vars.example` を参照）。`/mcp` の主体は `agent:local` になる。ローカルのホスト名（`localhost`、`127.0.0.1`、`[::1]`、`.localhost` で終わる名前）へのリクエストでだけ有効で、Access の設定があれば無視される。**ローカルと見なすホスト名を、これより広げないこと**（`src/worker/access.ts` の `isLocalHost`。`.localhost` はループバック専用の予約名なので、デプロイ先のホスト名には当たらない）
-  - ローカルのリバースプロキシ [roji](https://github.com/kan/roji)（`{host}` の置き換えがある 1.5.0 以降）を使うなら `npm run dev:roji`。空いているポートで起動し、`https://wema-kake.<roji のドメイン>` で開ける。**`wrangler dev` の `--host {host} --upstream-protocol https` を外さないこと。** 外すと、Worker から見たオリジンが `http://<ホスト名>` になる。ブラウザが送る `Origin`（`https://<ホスト名>`）と合わなくなり、状態を変えるリクエストと WebSocket の接続が、オリジンの検査で 403 になる
+- Access の設定は `wrangler.jsonc` の `vars` の `ACCESS_TEAM_DOMAIN`（`https://<team>.cloudflareaccess.com`）と `ACCESS_AUD`（Access アプリケーションの AUD タグ）。両方が空なら 500 を返す
+- ローカル開発は `.dev.vars` の `DEV_USER_EMAIL` を使う（`.dev.vars.example` を参照）。`/mcp` の主体は `agent:local` になる。ローカルのホスト名（`localhost`、`127.0.0.1`、`[::1]`、`.localhost` で終わる名前）へのリクエストでだけ有効で、Access の設定があれば無視される。**ローカルと見なすホスト名を、これより広げないこと**（`src/worker/access.ts` の `isLocalHost`。`.localhost` はループバック専用の予約名なので、デプロイ先のホスト名には当たらない）
+- ローカルのリバースプロキシ [roji](https://github.com/kan/roji)（`{host}` の置き換えがある 1.5.0 以降）を使うなら `npm run dev:roji`。空いているポートで起動し、`https://wema-kake.<roji のドメイン>` で開ける。**`wrangler dev` の `--host {host} --upstream-protocol https` を外さないこと。** 外すと、Worker から見たオリジンが `http://<ホスト名>` になる。ブラウザが送る `Origin`（`https://<ホスト名>`）と合わなくなり、状態を変えるリクエストと WebSocket の接続が、オリジンの検査で 403 になる
 - WebSocket の接続要求は `Origin` を確かめ、他のオリジンからの接続を断る（WebSocket は同一オリジンの制約を受けず、Access の Cookie は他サイトからの接続にも付くため）
 - 主体はクライアントの自己申告を使わない。Worker が認証結果から決めて DO に渡す
 - `clientId` はクライアントの自己申告なので、**同じ送信元かどうかの判定（再送の判定、`fixups` の宛先）には主体も合わせて使う**
@@ -536,7 +536,7 @@ D1 への反映は DO の `alarm()` で行う（`src/worker/indexer.ts`）。変
 ```ts
 import type { WemaNote, WemaEdge, HistoryDelta } from '@kanf/wema';
 
-// HistoryDelta（wema 側で export してもらう。末尾参照）
+// HistoryDelta（wema が export している型）
 // | { type: 'note:create'; note: WemaNote }
 // | { type: 'note:update'; noteId: string; before: Partial<WemaNote>; after: Partial<WemaNote> }
 // | { type: 'note:delete'; note: WemaNote }
@@ -599,7 +599,7 @@ type ServerMsg =
 - 配信する `deltas` は、サーバーが実際に適用したもの。更新の `before` と削除対象の内容はサーバーの保存値で置き換えてある。サーバーが変えた分（サニタイズで変わった text、付箋の削除に伴ってサーバーが足した接続線の削除）は `fixups` に入れ、**送信元は自分の `opId` の `ops` を受けたとき `fixups` だけを `applyRemote()` する**
 - 更新の `after` にキーがなく `before` にあるものは「未設定に戻す」を表す（wema は `collapsed: undefined` で折り畳みを解くが、値が `undefined` のキーは JSON で消えるため）。**送受信の両側でこの規則を守ること**
 - 対象がすでにない更新と削除は、拒否せずにそのデルタだけ捨てる。全部捨てた場合 `seq` は進まない
-- MCP 経由の変更も `actor: 'agent:...'` 付きの `ops` として配信される。ブラウザでは agent の変更を区別して表示できるようにする（表示方法は未決定）
+- MCP 経由の変更も `actor: 'agent:...'` 付きの `ops` として配信される。ブラウザでの表示は、付箋の下の AI のアイコン（「付箋ごとの付加情報」の節）と、画面の「操作の履歴」（既定で agent の操作に絞る）
 
 ### ドラッグ・リサイズ中
 
@@ -780,7 +780,7 @@ MCP 経由の変更はブラウザにはリモートの変更として届くた�
 ### WebMCP（後から追加）
 
 ページを開いている状態での LLM 操作用に、同じツール定義を WebMCP（`document.modelContext.registerTool`、旧 `navigator.modelContext` にも対応）でも公開する。2026 年 10 月時点では WebMCP は実験段階で、ネイティブに呼べるエージェントは限られるため優先度は低い。
-WebMCP 版はブラウザ内で wema の API を直接呼ぶので、LLM の変更がブラウザの Undo 履歴に積まれ Ctrl+Z で戻せる。そのために wema の `board.batch()` と `origin: 'agent'` が必要（末尾参照）。
+WebMCP 版はブラウザ内で wema の API を直接呼ぶので、LLM の変更がブラウザの Undo 履歴に積まれ Ctrl+Z で戻せる。そのために wema の `board.batch()` を `origin: 'agent'` で使う。
 
 ## 画面
 
@@ -867,75 +867,15 @@ WebMCP 版はブラウザ内で wema の API を直接呼ぶので、LLM の変�
 実装前・実装中に決める。決まったらこのファイルを更新すること。
 実装の順序と、各項目の現時点の案は `docs/plan.md` にある。
 
-- 履歴閲覧 UI の範囲
-- agent が作った付箋・変更のブラウザでの見せ方
 - claude.ai / ChatGPT それぞれの定期実行機能からカスタムコネクタが使えるかの確認（MCP サーバーの実装後に実際に試す。ChatGPT は公式の記述を確認できていない）
 
-決定済み（2026-10-03）: ページ名と URL、Wiki リンクの記法、revert の衝突時の扱いは本文に反映した。ルーティングのフレームワークは Hono、テストは `@cloudflare/vitest-plugin`（vitest `^4.1.0`）を使う。
+ルーティングのフレームワークは Hono、テストは `@cloudflare/vitest-plugin`（vitest `^4.1.0`）を使う。
 
 ---
 
-## wema 側で必要な変更
+## wema の版の決まり
 
-wema-kake の同期と LLM 連携は以下の wema の機能追加が前提。未実装なら wema（github.com/kan/wema）に issue を立ててから進めること。
-issue は下記を 1 つのまとめ issue として立て、各項目をチェックリストにする。autoSize のバグは性質が違うので別 issue にする。
+wema-kake の同期と LLM 連携に要る wema の機能（`history:commit` と `HistoryDelta`、`applyRemote()`、`onImageUpload`、DOM に依存しないレイアウト関数、`board.batch()`）は、wema v0.4.0 で入った。依頼した issue は https://github.com/kan/wema/issues/50 と、autoSize のバグの https://github.com/kan/wema/issues/51 。API は wema の README を正とする。wema-kake が使う版は `package.json` にある。
 
-issue は 2026-10-03 に作成済み。**どちらも wema v0.4.0 で対応済み**（wema-kake が使う版は `package.json` にある。付箋の `meta` と `renderNote` は 0.8.1 から使える。**0.8.0 は使わないこと**。付箋の本文に `class="wema-note-custom"` の要素があると、`renderNote` の表示が壊れる）。下の下書きは作成時点の写しで、実際の API は wema の README を正とする。
-
-- まとめ issue: https://github.com/kan/wema/issues/50
-- autoSize のバグ: https://github.com/kan/wema/issues/51
-
-### まとめ issue 下書き
-
-**タイトル:** リアルタイム同期・LLM 連携（wema-kake）対応のための API 追加
-
-**背景**
-
-wema を使った Wiki「wema-kake」（Cloudflare Workers + Durable Objects）で、複数クライアント間の付箋同期と、LLM（リモート MCP / WebMCP）からの読み書きを行いたい。
-現状の公開 API では次の理由でこれらが組めない。
-
-- ドラッグ・リサイズ中は `note:update` / `change` が連続で発火し、操作の確定点を外から判別できない
-- 外部から変更を反映すると通常の操作と同じイベントが出て送り返してしまい（エコー）、Undo 履歴にも積まれる
-- `updateNote` / `addNote` 等は readOnly・viewOnly 中に何もしないため、閲覧者の画面にリモートの変更を反映できない
-- 画像は data URL で text に直接埋め込まれるため、保存先のサイズ上限に当たる
-- 自動レイアウト・整列・等間隔配置は WemaBoard のメソッドとしてしか呼べず、サーバー側（ブラウザなし）で使えない
-
-HistoryManager がすでに「Undo 1 回分 = ユーザー操作 1 回分」の差分付きデルタを作っているので、これを公開すれば同期の単位としてそのまま使える。
-
-**やること**
-
-- [ ] `history:commit` イベントと `HistoryDelta` 型の export
-  - ペイロード: `{ deltas: HistoryDelta[]; origin: 'user' | 'undo' | 'redo' | 'agent' }`
-  - HistoryManager の `commitPending()` で発火する
-  - Undo / Redo 時も発火させる。現在は `recording = false` で再生するためデルタが作られないので、Undo では逆向きのデルタ（逆順、create ↔ delete、before ↔ after の入れ替え）、Redo では元のデルタを流す
-  - `HistoryDelta` は現在の内部デルタ型（`note:create` / `note:update`（before/after）/ `note:delete` / `edge:*`）をそのまま公開する
-- [ ] `applyRemote(deltas: HistoryDelta[])` の追加
-  - readOnly / viewOnly を無視して適用する
-  - Undo 履歴には積まない（`history:commit` も発火しない）。既存の Undo 履歴は消さない
-  - 発火する `note:*` / `edge:*` のペイロードに `origin: 'remote'` を付ける（ローカル由来は `origin: 'local'`）
-  - 編集中の付箋の中身を上書きしない既存の挙動（`updateNoteElement` のフォーカス判定）は維持する
-- [ ] `onImageUpload` オプションの追加
-  - 型: `onImageUpload?: (file: File) => Promise<string>`（アップロード先 URL を返す）
-  - 指定時は data URL の代わりに返された URL で `<img>` を挿入する
-  - 未指定時は現状どおり data URL で埋め込む（スタンドアロン HTML 版のため後方互換を維持）
-  - 案: アップロード完了後に挿入し、失敗時は挿入せずエラーイベントを出す（仮表示の要否は実装時に判断）
-- [ ] レイアウト関数を DOM 非依存の純粋関数として export
-  - 対象: 自動レイアウト（現 `autoLayout`）、整列（`alignNotes`）、等間隔配置（`distributeNotes`）
-  - 現在の実装は NoteManager の `getNote` / `updateNote` を経由しているだけで、計算自体は付箋の座標・サイズと接続線のみに依存している。`(notes, edges, options) => Array<{ id, x, y }>` のような形にして、WemaBoard のメソッドはそれを呼んで `updateNote` する薄いラッパーにする
-  - wema-kake ではサーバー（Durable Object）上で MCP の `auto_layout` ツールから使う
-- [ ] `board.batch(fn)` の公開（WebMCP 対応時に必要。優先度低）
-  - 内部の `historyManager.beginBatch()` / `endBatch()` で `fn` を包み、中の操作を Undo 1 回分・`history:commit` 1 回にまとめる
-  - オプションで `origin`（例: `'agent'`）を指定でき、その `history:commit` の `origin` に反映される
-- [ ] zIndex の扱いを README に明記する（コード変更なし）
-  - `bringToFront` は zIndex を変えるがイベントも履歴も出ない。wema-kake では zIndex を各クライアントの表示状態として同期対象外にするため、この挙動は維持し、ドキュメントで「zIndex はローカルな表示状態」と明記する
-
-**関連して確認したいこと**
-
-- viewOnly 終了時の位置・折り畳み状態の復元（`positionSnapshot` / `collapsedEdgeSnapshot`）は `updateNote` / `updateEdge` 経由のため、通常の操作として `note:update` が出て履歴にも積まれる。同期時は「参照モード中に届いたリモートの変更を巻き戻して送信してしまう」ことになるので、復元は履歴に積まず `history:commit` も出さない形にしたい
-- `change` イベントは経路によって `data` が `undefined` で発火する（`syncNoteContent`、blur 時、ドラッグ終了時など）。README のペイロード表記と合わせるか、常に `exportData()` を入れるか揃えたい
-- 将来的に「collapsed を同期対象から外す」オプションが必要になる可能性がある（wema-kake で運用してから判断）
-
-### 別 issue: autoSize の prev が更新後の値になっている
-
-`NoteManager.syncAutoSize` で、付箋の width/height を書き換えた後に `prev` を作っているため、`note:update` の `prev` と `note` が同じ値になり、Undo 履歴に差分が残らない。`prev` は書き換え前にコピーする。
-（`updateNoteElement` の autoSize 再計算は `note:update` を出さず `change` のみ発火している点も合わせて確認する）
+- 付箋の `meta` と `renderNote` は 0.8.1 から使える。**0.8.0 は使わないこと**。付箋の本文に `class="wema-note-custom"` の要素があると、`renderNote` の表示が壊れる
+- wema に足りない機能は、wema（github.com/kan/wema）に issue / PR を出して追加する
