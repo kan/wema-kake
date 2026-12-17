@@ -13,7 +13,7 @@
   },
   "//dependencies": "Wiki の本体。画面、D1 のマイグレーションも、このパッケージに入っている",
   "dependencies": {
-    "@kanf/wema-kake": "^0.3.0"
+    "@kanf/wema-kake": "^0.3.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.3",
