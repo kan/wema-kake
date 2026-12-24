@@ -93,7 +93,7 @@ MCP クライアント ──/mcp──> MCP ┘          │
    gh run list --workflow tagpr.yml --branch main -L 3
    ```
 
-   - **最新の tagpr の run が success であること。** 失敗した run はリリース PR を draft にする（ready に戻す動きは tagpr-scripts の README の「The tagpr workflow」）。失敗していたら `scripts/tagpr/release-prepare.mjs` の出力を読む。`## [Unreleased]` が空なら、CHANGELOG を書く PR をマージすると作り直される。「already has `## [X.Y.Z]`」なら、前のリリース PR のマージにタグが打たれていない（下の 3 の「置き換えられたら」）
+   - **最新の tagpr の run が success であること。** 失敗した run はリリース PR を draft にする（ready に戻す動きは tagpr-scripts の README の「The tagpr workflow」）。失敗していたら `scripts/tagpr/release-prepare.mjs` の出力を読む。`## [Unreleased]` が空なら、CHANGELOG を書く PR をマージすると作り直される。「already has `## [X.Y.Z]`」なら、前のリリース PR のマージにタグが打たれていない（下の 3 の「タグが打たれるまで」）
    - **版（PR のタイトル）が正しいこと。** 既定は patch。`enhancement` の PR が入っていれば minor になる。手で変えるときは、リリース PR にラベルを付ける（`gh pr edit <番号> --add-label tagpr:minor`）。`tagpr-label.yml` がリリース PR を draft にして作り直し、作り直しの run が ready に戻す
    - Files changed が `package.json` / `package-lock.json`（版の行だけ）と `CHANGELOG.md`（見出しとリンク定義）だけであること
    - **ラベルを付け外ししたら、作り直しの run が終わって ready に戻ってからマージする。** タグの版はマージの時点の `package.json` で決まり、`package.json` と CHANGELOG の見出しは最後に作り直した時点の版のまま。作り直さずにマージすると、**ラベルの版ではなく前の版がそのまま出る**（どこも食い違わないので、何も止まらない）
@@ -120,7 +120,7 @@ MCP クライアント ──/mcp──> MCP ┘          │
    gh run list --workflow publish.yml -L 1
    ```
 
-   マージの push で走る tagpr の run がマージコミットにタグを打ち（annotated に打ち直す）、同じ run が `publish.yml` をそのタグで起動する。`publish.yml` は kan/tagpr-scripts の共通の workflow `publish-npm.yml` を呼ぶだけで、ジョブは `publish / Build and check`、`publish / Stage on npm`、`publish / Create the GitHub release` の 3 つ。lint、テスト、tgz から作った雛形（`check-tarball`）を見てから tgz を npm へ **stage** し（まだ公開されない）、その直後に CHANGELOG の節を本文にして GitHub Release を作る。動きは `scripts/tagpr/README.md` の「The npm publish workflow」。**タグが打たれるまで main へ何もマージしない。** tagpr の run は前の run が終わるまで待ち、待っている run は新しい push の run に置き換えられる（cancelled になる）。置き換えられたら、次の run がマージコミットの run を再実行してタグを打たせる（tagpr-scripts の README の「The tagpr workflow」）。再実行できなかったとき（run に警告が出て、「already has `## [X.Y.Z]`」で赤になる）だけ、マージコミットの run を `gh run rerun <run-id>` で手で再実行する。このとき版だけ上がったリリース PR が draft で残ることがある。**その PR はマージしない。** タグが打たれた後に main への push の run が成功すると、共通の workflow がその PR を閉じる（tagpr-scripts の README の「The tagpr workflow」）。開き直してマージしない。
+   マージの push で走る tagpr の run がマージコミットにタグを打ち（annotated に打ち直す）、同じ run が `publish.yml` をそのタグで起動する。`publish.yml` は kan/tagpr-scripts の共通の workflow `publish-npm.yml` を呼ぶだけで、ジョブは `publish / Build and check`、`publish / Stage on npm`、`publish / Create the GitHub release` の 3 つ。lint、テスト、tgz から作った雛形（`check-tarball`）を見てから tgz を npm へ **stage** し（まだ公開されない）、その直後に CHANGELOG の節を本文にして GitHub Release を作る。動きは `scripts/tagpr/README.md` の「The npm publish workflow」。**タグが打たれるまで main へ何もマージしない。** 後の push の run が先に走ると「already has `## [X.Y.Z]`」で赤になるが、待っているマージの run がタグを打つので、赤い run は再実行しなくてよい（tagpr-scripts の README の「The tagpr workflow」）。**マージコミットの run が落ちたか（原因を直してから）、手で取り消されたときは、その run を `gh run rerun <run-id>` で手で再実行する**（自動では再実行されない）。このとき版だけ上がったリリース PR が draft で残ることがある。**その PR はマージしない。** タグが打たれた後に main への push の run が成功すると、共通の workflow がその PR を閉じる（tagpr-scripts の README の「The tagpr workflow」）。開き直してマージしない。
 
    リリースの直後は `## [Unreleased]` が空なので、次に CHANGELOG を書くまで、main への push の run は tagpr を走らせずに成功する（notice に「tagpr is not run」と出て、リリース PR は作られない）。
 
