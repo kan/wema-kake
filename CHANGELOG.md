@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-29
+
 ### 変更
 
 - `hono` を 5.0.5 に、`@modelcontextprotocol/server` を 2.6.0 に上げた。`hono` は、依存の範囲の下限も `^5.0.5` に上げた。5.0.5 で直った脆弱性のうち、GET のルートがストリームを返すときに HEAD の要求で本体が取り消されない問題（[GHSA-mw99-gmf7-9h45](https://github.com/honojs/hono/security/advisories/GHSA-mw99-gmf7-9h45)）は、画像を返す `/img/<key>` に当たる。このパスは Access の認証の後ろにあるので、認証を通っていない要求は届かない。5.0.3 と 5.0.5 で直ったほかの脆弱性の対象の機能は、wema-kake では使っていない。利用側のコードと設定の変更は要らない
@@ -170,6 +172,7 @@
 
 最初の公開版。利用側が雛形（`npx @kanf/wema-kake init`）から自分の Worker を作り、npm のこのパッケージを使ってデプロイする。
 
+[0.3.2]: https://github.com/kan/wema-kake/releases/tag/v0.3.2
 [0.3.1]: https://github.com/kan/wema-kake/releases/tag/v0.3.1
 [0.3.0]: https://github.com/kan/wema-kake/releases/tag/v0.3.0
 [0.2.1]: https://github.com/kan/wema-kake/releases/tag/v0.2.1
