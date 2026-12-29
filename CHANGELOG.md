@@ -9,7 +9,7 @@
 
 ### 変更
 
-- `hono` を 5.0.3 に、`@modelcontextprotocol/server` を 2.6.0 に上げた。`hono` 5.0.3 は脆弱性の修正を含むが、対象の機能（正規表現を付けたパスのパラメータと `validator()`）は wema-kake では使っていない。利用側のコードと設定の変更は要らない
+- `hono` を 5.0.5 に、`@modelcontextprotocol/server` を 2.6.0 に上げた。`hono` は、依存の範囲の下限も `^5.0.5` に上げた。5.0.5 で直った脆弱性のうち、GET のルートがストリームを返すときに HEAD の要求で本体が取り消されない問題（[GHSA-mw99-gmf7-9h45](https://github.com/honojs/hono/security/advisories/GHSA-mw99-gmf7-9h45)）は、画像を返す `/img/<key>` に当たる。このパスは Access の認証の後ろにあるので、認証を通っていない要求は届かない。5.0.3 と 5.0.5 で直ったほかの脆弱性の対象の機能は、wema-kake では使っていない。利用側のコードと設定の変更は要らない
 
 ## [0.3.1] - 2026-12-16
 
