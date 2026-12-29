@@ -11,12 +11,15 @@
 
 - `hono` を 5.0.5 に、`@modelcontextprotocol/server` を 2.6.0 に上げた。`hono` は、依存の範囲の下限も `^5.0.5` に上げた。5.0.5 で直った脆弱性のうち、GET のルートがストリームを返すときに HEAD の要求で本体が取り消されない問題（[GHSA-mw99-gmf7-9h45](https://github.com/honojs/hono/security/advisories/GHSA-mw99-gmf7-9h45)）は、画像を返す `/img/<key>` に当たる。このパスは Access の認証の後ろにあるので、認証を通っていない要求は届かない。5.0.3 と 5.0.5 で直ったほかの脆弱性の対象の機能は、wema-kake では使っていない。利用側のコードと設定の変更は要らない
 
+### 修正
+
+- 雛形の `vite.config.ts` から `server.fs.deny` を外した。`@cloudflare/vite-plugin` が `.dev.vars` などを自分で除外しているので、この指定は要らず、Vite の既定の一覧を古い写しで置き換えていた。0.3.0 と 0.3.1 の雛形から作ったリポジトリも、同じ `server` の指定を消してよい（[#159](https://github.com/kan/wema-kake/issues/159)）
+
 ## [0.3.1] - 2026-12-16
 
 ### 修正
 
 - 雛形の `.dev.vars.example` を `.dev.vars.sample` に改名した。Deploy to Cloudflare のボタンは `.dev.vars.example` を読み、セットアップの画面に `DEV_USER_EMAIL` の欄を出して（値は見本の `dev@example.com` が入っていて、見えない）、デプロイした Worker に secret として載せていた。この値はローカルのホスト名への要求でしか使われないので、デプロイした Worker の動きは変わらない。ボタンで入れた人は（前の wrangler の雛形でも同じ）、ダッシュボードの Worker の「Settings」→「Variables and Secrets」で `DEV_USER_EMAIL` を消すとよい。リポジトリの `.dev.vars.example` も `.dev.vars.sample` に改名し、`.gitignore` の `!.dev.vars.example` の行を `!.dev.vars.sample` にする（[#148](https://github.com/kan/wema-kake/issues/148)）
-- 雛形の `vite.config.ts` から `server.fs.deny` を外した。`@cloudflare/vite-plugin` が `.dev.vars` などを自分で除外しているので、この指定は要らず、Vite の既定の一覧を古い写しで置き換えていた。0.3.0 の雛形から作ったリポジトリも、同じ `server` の指定を消してよい（[#159](https://github.com/kan/wema-kake/issues/159)）
 
 ## [0.3.0] - 2026-12-16
 
